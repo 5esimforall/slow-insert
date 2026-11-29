@@ -9,7 +9,7 @@
  * @returns {string}
  */
 export function localizeValue(key, environment = {}) {
-  return environment.localize?.(key) ?? (/** @type {any} */ (globalThis)).game?.i18n?.localize(key) ?? key;
+  return environment.localize?.(key) ?? (typeof game !== "undefined" ? game?.i18n?.localize(key) : undefined) ?? key;
 }
 
 /**
@@ -30,7 +30,7 @@ export function t(key, data = {}, environment = {}) {
  * @returns {string}
  */
 export function currentLocale(environment = {}) {
-  const lang = environment.lang ?? (/** @type {any} */ (globalThis)).game?.i18n?.lang ?? "en";
+  const lang = environment.lang ?? (typeof game !== "undefined" ? game?.i18n?.lang : undefined) ?? "en";
   // Foundry's established Simplified Chinese language id is "cn".
   try { return Intl.getCanonicalLocales(lang === "cn" ? "zh-CN" : lang)[0] || "en"; }
   catch { return "en"; }

@@ -1,3 +1,5 @@
+// @ts-check
+
 import { catalog } from "./catalog-api.mjs";
 import { QuickInsertIndex } from "./quick-insert-index.mjs";
 import { BrowseSession } from "./browse-session.mjs";
@@ -14,9 +16,27 @@ import { FilterControls, createFilterSwitch } from "./filter-controls.mjs";
 import { normalizeGrouping, reconcilePins } from "./grouping.mjs";
 import { hidesRevisedContent, RULES_CHANGED } from "./rules-visibility.mjs";
 
+/**
+ * @typedef {import('../../types/slow-insert.d.ts').BrowsePosition} BrowsePosition
+ * @typedef {import('../../types/slow-insert.d.ts').FilterScheme} FilterScheme
+ * @typedef {import('../../types/slow-insert.d.ts').FilterState} FilterState
+ * @typedef {import('../../types/slow-insert.d.ts').GroupingPreferences} GroupingPreferences
+ * @typedef {import('../../types/slow-insert.d.ts').PreparedSlowInsertEnvironment} PreparedSlowInsertEnvironment
+ * @typedef {import('../../types/slow-insert.d.ts').GroupedResultSet} GroupedResultSet
+ * @typedef {import('../../types/slow-insert.d.ts').SortingState} SortingState
+ * @typedef {import('../../types/foundry.d.ts').SlowInsertApi} SlowInsertApi
+ */
+
 export const MODULE_ID = "slow-insert";
 export const MODULE_VERSION = "0.6.24";
 
+/**
+ * @template {keyof HTMLElementTagNameMap} K
+ * @param {K} tag
+ * @param {string} [className]
+ * @param {string} [content]
+ * @returns {HTMLElementTagNameMap[K]}
+ */
 function element(tag, className, content) {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -24,6 +44,11 @@ function element(tag, className, content) {
   return node;
 }
 
+/**
+ * @param {string} label
+ * @param {string} icon
+ * @returns {HTMLButtonElement}
+ */
 function button(label, icon) {
   const node = element("button", "si-icon-button");
   node.type = "button";
@@ -38,17 +63,68 @@ function button(label, icon) {
 export class SlowInsertPanel {
   constructor() {
     this.visible = false;
+    this.destroyed = false;
+    this.swappingLayout = false;
     this.events = new AbortController();
+    /** @type {Array<[Hooks.HookName, number]>} */
     this.hooks = [];
-    this.filters = normalizeFilters(game.settings.get(MODULE_ID, "filters"));
-    this.sorting = normalizeSorting(game.settings.get(MODULE_ID, "sorting"));
-    this.grouping = normalizeGrouping(game.settings.get(MODULE_ID, preferenceSettingKey(game.world, game.user?.id ?? game.userId)));
-    this.browsePosition = game.settings.get(MODULE_ID, "browsePosition");
-    this.searchInWindow = game.settings.get(MODULE_ID, "searchInWindow") === true;
-    this.collapseDiagnostics = game.settings.get(MODULE_ID, "collapseDiagnostics") === true;
+    this.filters = normalizeFilters(game.settings?.get(MODULE_ID, "filters"));
+    this.sorting = normalizeSorting(game.settings?.get(MODULE_ID, "sorting"));
+    this.grouping = normalizeGrouping(game.settings?.get(MODULE_ID, preferenceSettingKey(game.world, game.user?.id ?? game.userId)));
+    this.browsePosition = /** @type {BrowsePosition} */ (game.settings?.get(MODULE_ID, "browsePosition") ?? {});
+    this.searchInWindow = game.settings?.get(MODULE_ID, "searchInWindow") === true;
+    this.collapseDiagnostics = game.settings?.get(MODULE_ID, "collapseDiagnostics") === true;
     this.diagnosticsExpanded = false;
-    this.dnd5e = game.system.id === "dnd5e";
+    this.dnd5e = game.system?.id === "dnd5e";
     if (!this.dnd5e) this.filters = setScheme(this.filters, "items");
+    /** @type {ReturnType<typeof setTimeout> | undefined} */
+    this.searchTimer = undefined;
+    /** @type {string | undefined} */
+    this.renderedQuery = undefined;
+    /** @type {import("../../types/slow-insert.d.ts").BrowseWindowInstance | undefined} */
+    this.browseWindow = undefined;
+    /** @type {Promise<unknown> | null | undefined} */
+    this.windowRender = undefined;
+    /** @type {{ app: foundry.applications.sidebar.AbstractSidebarTab.Any, content: HTMLElement }} */
+    this.sidebarHost = /** @type {{ app: foundry.applications.sidebar.AbstractSidebarTab.Any, content: HTMLElement }} */ (/** @type {unknown} */ (undefined));
+    /** @type {string} */
+    this.idPrefix = "";
+    /** @type {HTMLElement} */
+    this.root = /** @type {HTMLElement} */ (/** @type {unknown} */ (undefined));
+    /** @type {HTMLDivElement} */
+    this.searchContent = /** @type {HTMLDivElement} */ (/** @type {unknown} */ (undefined));
+    /** @type {HTMLDivElement} */
+    this.browseContent = /** @type {HTMLDivElement} */ (/** @type {unknown} */ (undefined));
+    /** @type {HTMLButtonElement} */
+    this.reindexButton = /** @type {HTMLButtonElement} */ (/** @type {unknown} */ (undefined));
+    /** @type {HTMLButtonElement} */
+    this.searchSwapButton = /** @type {HTMLButtonElement} */ (/** @type {unknown} */ (undefined));
+    /** @type {HTMLButtonElement} */
+    this.filterSwapButton = /** @type {HTMLButtonElement} */ (/** @type {unknown} */ (undefined));
+    /** @type {HTMLButtonElement} */
+    this.browseButton = /** @type {HTMLButtonElement} */ (/** @type {unknown} */ (undefined));
+    /** @type {HTMLButtonElement} */
+    this.searchWindowButton = /** @type {HTMLButtonElement} */ (/** @type {unknown} */ (undefined));
+    /** @type {HTMLInputElement} */
+    this.input = /** @type {HTMLInputElement} */ (/** @type {unknown} */ (undefined));
+    /** @type {HTMLDivElement} */
+    this.status = /** @type {HTMLDivElement} */ (/** @type {unknown} */ (undefined));
+    /** @type {HTMLSpanElement} */
+    this.browseSummary = /** @type {HTMLSpanElement} */ (/** @type {unknown} */ (undefined));
+    /** @type {HTMLDivElement} */
+    this.list = /** @type {HTMLDivElement} */ (/** @type {unknown} */ (undefined));
+    /** @type {FilterControls} */
+    this.filterControls = /** @type {FilterControls} */ (/** @type {unknown} */ (undefined));
+    /** @type {SortControls} */
+    this.sortControls = /** @type {SortControls} */ (/** @type {unknown} */ (undefined));
+    /** @type {ResultsView} */
+    this.view = /** @type {ResultsView} */ (/** @type {unknown} */ (undefined));
+    /** @type {HTMLInputElement} */
+    this.groupToggle = /** @type {HTMLInputElement} */ (/** @type {unknown} */ (undefined));
+    /** @type {HTMLSpanElement} */
+    this.groupToggleState = /** @type {HTMLSpanElement} */ (/** @type {unknown} */ (undefined));
+    /** @type {{ root: HTMLLabelElement, input: HTMLInputElement, state: HTMLSpanElement }} */
+    this.diagnosticsControl = /** @type {{ root: HTMLLabelElement, input: HTMLInputElement, state: HTMLSpanElement }} */ (/** @type {unknown} */ (undefined));
     this.index = new QuickInsertIndex({
       isVisible: () => this.searchVisible,
       onInvalidate: () => this.session.invalidate(),
@@ -61,14 +137,25 @@ export class SlowInsertPanel {
     } });
   }
 
+  /** @returns {boolean} */
   allowed() {
     return this.index.allowed();
   }
 
+  /**
+   * @template {Event} E
+   * @param {EventTarget} target
+   * @param {string} event
+   * @param {(event: E) => void} callback
+   * @param {AddEventListenerOptions} [options]
+   */
   listen(target, event, callback, options = {}) {
-    target.addEventListener(event, callback, { ...options, signal: this.events.signal });
+    target.addEventListener(event, /** @type {EventListener} */ (callback), { ...options, signal: this.events.signal });
   }
 
+  /**
+   * @param {{ app: foundry.applications.sidebar.AbstractSidebarTab.Any, content: HTMLElement }} sidebarHost
+   */
   mount(sidebarHost) {
     this.sidebarHost = sidebarHost;
     this.idPrefix = sidebarHost.app.isPopout ? "slow-insert-popout" : "slow-insert";
@@ -92,7 +179,7 @@ export class SlowInsertPanel {
     this.input.placeholder = t("Panel.SearchPlaceholder");
     this.input.autocomplete = "off";
     this.input.spellcheck = false;
-    this.input.value = game.settings.get(MODULE_ID, "query");
+    this.input.value = game.settings?.get(MODULE_ID, "query") ?? "";
     this.input.setAttribute("aria-label", t("Panel.SearchLabel"));
     this.input.setAttribute("role", "combobox");
     this.input.setAttribute("aria-autocomplete", "list");
@@ -115,7 +202,7 @@ export class SlowInsertPanel {
 
     this.filterControls = new FilterControls({
       state: this.filters, dnd5e: this.dnd5e,
-      expansion: game.settings.get(MODULE_ID, "filterExpansion"),
+      expansion: game.settings?.get(MODULE_ID, "filterExpansion"),
       onExpansionChange: state => { void this.save("filterExpansion", state); },
       onChange: state => {
         this.filters = state;
@@ -173,7 +260,7 @@ export class SlowInsertPanel {
     sidebarHost.content.append(this.root);
 
     this.listen(this.reindexButton, "click", () => this.index.buildIndex());
-    this.listen(this.input, "input", event => {
+    this.listen(this.input, "input", (/** @type {InputEvent} */ event) => {
       clearTimeout(this.searchTimer);
       if (!event.isComposing) this.searchTimer = setTimeout(() => this.refresh(), 100);
     });
@@ -182,22 +269,23 @@ export class SlowInsertPanel {
       this.refresh();
     });
     for (const content of [this.searchContent, this.browseContent]) {
-      this.listen(content, "keydown", event => this.onShortcut(event));
+      this.listen(content, "keydown", (/** @type {KeyboardEvent} */ event) => this.onShortcut(event));
     }
-    this.listen(this.searchContent, "keydown", event => this.onKeydown(event));
+    this.listen(this.searchContent, "keydown", (/** @type {KeyboardEvent} */ event) => this.onKeydown(event));
     this.listen(this.list, "click", event => {
-      const action = event.target.closest("[data-group-action]");
-      if (action) { this.onGroupAction(action); return; }
-      const row = event.target.closest(".si-result");
+      const target = /** @type {Element | null} */ (event.target);
+      const action = /** @type {HTMLButtonElement | null} */ (target?.closest("[data-group-action]"));
+      if (action) { void this.onGroupAction(action); return; }
+      const row = /** @type {HTMLElement | null} */ (target?.closest(".si-result"));
       if (row) void this.openItem(Number(row.dataset.index));
     });
     this.listen(this.list, "scroll", () => {
       if (this.list.scrollHeight - this.list.scrollTop - this.list.clientHeight < 160) this.loadMore();
     });
-    this.listen(this.list, "dragstart", event => this.onDragStart(event));
+    this.listen(this.list, "dragstart", (/** @type {DragEvent} */ event) => this.onDragStart(event));
     this.hooks.push(["truesightChanged", Hooks.on("truesightChanged", change => {
       if (Array.isArray(change?.changes) && !catalog.affects(change, ["identity", "names", "access", "sources", "review", "display"])) return;
-      if (change.reason === "apply" && ["ready", "unreviewed"].includes(change.status)) {
+      if (change.reason === "apply" && ["ready", "unreviewed"].includes(change.status ?? "")) {
         const pins = reconcilePins(this.grouping.pins, catalog.read().entries);
         if (JSON.stringify(pins) !== JSON.stringify(this.grouping.pins)) {
           this.grouping = {...this.grouping, pins}; void this.save("grouping", this.grouping);
@@ -245,7 +333,7 @@ export class SlowInsertPanel {
     filterHeader.append(element("h3", "", t("Browse.Filters")), filters.reset);
     // Retain the live controls rather than cloning them; closing never resets state.
     filters.focusTarget = filters.scheme;
-    filters.drawer.querySelector(".si-filter-reset-row").remove();
+    filters.drawer.querySelector(".si-filter-reset-row")?.remove();
     filters.setExpanded(true);
     left.append(filterHeader, filters.active, filters.drawer);
     const right = element("div", "si-browse-right");
@@ -258,10 +346,12 @@ export class SlowInsertPanel {
     this.browseContent.append(top, this.browseSummary, columns);
   }
 
+  /** @returns {boolean} */
   get searchVisible() {
     return this.searchInWindow ? Boolean(this.browseWindow?.rendered) : this.visible;
   }
 
+  /** @returns {HTMLButtonElement} */
   createSwapButton() {
     const control = button(t("Layout.Swap"), "fa-right-left");
     control.classList.add("si-layout-swap");
@@ -290,8 +380,8 @@ export class SlowInsertPanel {
   async swapLayout() {
     if (this.destroyed || this.swappingLayout || !this.allowed()) return;
     this.swappingLayout = true;
-    const columns = this.browseContent.querySelector(".si-browse-columns");
-    const scroll = { results: this.list.scrollTop, filters: columns.scrollTop };
+    const columns = /** @type {HTMLElement | null} */ (this.browseContent.querySelector(".si-browse-columns"));
+    const scroll = { results: this.list.scrollTop, filters: columns?.scrollTop ?? 0 };
     for (const control of [this.searchSwapButton, this.filterSwapButton]) control.disabled = true;
     try {
       this.searchInWindow = !this.searchInWindow;
@@ -301,7 +391,7 @@ export class SlowInsertPanel {
       await this.openBrowseWindow({ replaceContent: true });
       if (this.destroyed) return;
       this.list.scrollTop = scroll.results;
-      columns.scrollTop = scroll.filters;
+      if (columns) columns.scrollTop = scroll.filters;
       await this.save("searchInWindow", this.searchInWindow);
       if (this.destroyed) return;
       if (!this.searchInWindow) this.sidebarHost.app.activate();
@@ -312,6 +402,7 @@ export class SlowInsertPanel {
     }
   }
 
+  /** @param {{ replaceContent?: boolean }} [options] */
   async openBrowseWindow({ replaceContent = false } = {}) {
     if (this.windowRender) await this.windowRender;
     if (this.destroyed || !this.allowed()) return;
@@ -341,21 +432,27 @@ export class SlowInsertPanel {
     if (this.browseButton) this.browseButton.title = `${t("Browse.Title")} · ${t(SCHEMES[this.filters.scheme].label)} · ${t("Browse.FilterCount", { count })}`;
   }
 
+  /**
+   * @param {{ isComposing?: boolean, repeat?: boolean }} [event]
+   * @returns {boolean}
+   */
   openOrSwap(event) {
     if (this.destroyed || !this.allowed() || event?.isComposing) return false;
     if (event?.repeat || this.swappingLayout) return true;
     const app = this.sidebarHost.app;
-    const sidebarOpen = app.isPopout ? app.rendered : app.active && ui.sidebar.expanded;
+    const sidebarOpen = app.isPopout ? app.rendered : app.active && Boolean(ui.sidebar?.expanded);
     if (sidebarOpen || this.browseWindow?.rendered) void this.swapLayout();
     else this.open();
     return true;
   }
 
+  /** @param {KeyboardEvent} event */
   onShortcut(event) {
     if (event.defaultPrevented || event.isComposing) return;
     // Foundry suppresses bindings in inputs. Handle only this action inside our
     // live content trees, using its current bindings and native key semantics.
-    const keyboard = game.keyboard.constructor;
+    const keyboard = /** @type {(typeof foundry.helpers.interaction.KeyboardManager & { _getMatchingActions(context: foundry.helpers.interaction.KeyboardManager.KeyboardEventContext): foundry.helpers.interaction.ClientKeybindings.KeybindingAction[] }) | undefined} */ (game.keyboard?.constructor);
+    if (!keyboard) return;
     const context = keyboard.getKeyboardEventContext(event);
     if (!keyboard._getMatchingActions(context).some(action => action.action === `${MODULE_ID}.toggle`)) return;
     if (!this.openOrSwap(event)) return;
@@ -364,7 +461,7 @@ export class SlowInsertPanel {
   }
 
   toggle() {
-    const active = this.searchInWindow ? this.browseWindow?.rendered : this.sidebarHost.app.active && ui.sidebar.expanded;
+    const active = this.searchInWindow ? this.browseWindow?.rendered : this.sidebarHost.app.active && ui.sidebar?.expanded;
     active ? this.close() : this.open();
   }
 
@@ -395,35 +492,86 @@ export class SlowInsertPanel {
   close() {
     if (this.sidebarHost.app.isPopout) void this.sidebarHost.app.close();
     else {
-      ui.sidebar.collapse();
+      ui.sidebar?.collapse();
       if (this.searchInWindow) void this.browseWindow?.close({ restoreFocus: false });
       this.input.blur();
     }
   }
 
+  /**
+   * @overload
+   * @param {"grouping"} key
+   * @param {GroupingPreferences} value
+   * @returns {Promise<void>}
+   */
+  /**
+   * @overload
+   * @param {"searchInWindow" | "collapseDiagnostics"} key
+   * @param {boolean} value
+   * @returns {Promise<void>}
+   */
+  /**
+   * @overload
+   * @param {"query"} key
+   * @param {string} value
+   * @returns {Promise<void>}
+   */
+  /**
+   * @overload
+   * @param {"filters"} key
+   * @param {FilterState} value
+   * @returns {Promise<void>}
+   */
+  /**
+   * @overload
+   * @param {"sorting"} key
+   * @param {SortingState} value
+   * @returns {Promise<void>}
+   */
+  /**
+   * @overload
+   * @param {"browsePosition"} key
+   * @param {BrowsePosition} value
+   * @returns {Promise<void>}
+   */
+  /**
+   * @overload
+   * @param {"filterExpansion"} key
+   * @param {Record<FilterScheme, Record<string, boolean>>} value
+   * @returns {Promise<void>}
+   */
+  /**
+   * @param {string} key
+   * @param {any} value
+   * @returns {Promise<void>}
+   */
   async save(key, value) {
     try {
       if (key === "grouping") {
         const preferences = normalizeGrouping(value);
-        await game.settings.set(MODULE_ID, preferenceSettingKey(game.world, game.user?.id ?? game.userId), preferences);
+        await game.settings?.set(MODULE_ID, preferenceSettingKey(game.world, game.user?.id ?? game.userId), preferences);
         this.grouping = preferences;
         Hooks.callAll("slowInsertPreferencesChanged", preferences);
-      } else await game.settings.set(MODULE_ID, key, value);
+      } else await game.settings?.set(MODULE_ID, /** @type {Exclude<foundry.helpers.ClientSettings.KeyFor<typeof MODULE_ID>, `browseGrouping-${string}`>} */ (key), value);
     } catch (error) {
       console.warn("Slow Insert | Could not save client preference", error);
-      ui.notifications.warn(t("Grouping.SaveFailed"));
+      ui.notifications?.warn(t("Grouping.SaveFailed"));
     }
   }
 
+  /** @param {string} message */
   clearResults(message) {
     this.session.clear();
     this.view.clear();
     this.status.textContent = message;
   }
 
+  /** @type {SlowInsertApi["registerPublications"]} */
   registerPublications(providerId, records) { return catalog.registerPublications(providerId, records); }
+  /** @type {SlowInsertApi["unregisterPublications"]} */
   unregisterPublications(providerId) { return catalog.unregisterPublications(providerId); }
 
+  /** @param {boolean} [preservePage] */
   refresh(preservePage = false) {
     const scrollTop = preservePage ? this.list.scrollTop : 0;
     if (!this.visible && !this.browseWindow?.rendered) return;
@@ -458,6 +606,7 @@ export class SlowInsertPanel {
 
   updateResultCount() {
     const page = this.session.page;
+    if (!page) return;
     const diagnosticCount = page.diagnosticGroups.length;
     const total = page.groups.length + diagnosticCount;
     this.status.textContent = total ? t("Grouping.Status", {
@@ -475,15 +624,21 @@ export class SlowInsertPanel {
     this.updateResultCount();
   }
 
+  /**
+   * @param {readonly GroupedResultSet[]} groups
+   * @param {PreparedSlowInsertEnvironment} environment
+   * @param {boolean} [append]
+   */
   renderResults(groups, environment, append = false) {
     this.view.render(groups, {
       environment, pins: this.grouping.pins,
-      dataFor: item => this.session.catalog.dataCache.get(item),
+      dataFor: item => this.session.catalog?.dataCache.get(item),
       sortKeys: effectiveSort(this.sorting.profiles[this.filters.scheme], this.filters.scheme, this.input.value),
       typeLabels: { Item: CONFIG.Item?.typeLabels, Actor: CONFIG.Actor?.typeLabels }
     }, append);
     if (!append) {
       const page = this.session.page;
+      if (!page) return;
       this.view.renderDiagnostics(page.diagnosticGroups.slice(0, page.diagnosticPageSize), {
         count: page.diagnosticGroups.length, expanded: page.diagnosticsExpanded,
         onToggle: () => {
@@ -495,16 +650,19 @@ export class SlowInsertPanel {
     }
   }
 
+  /**
+   * @param {{ dataset: Record<string, string | undefined>, disabled?: boolean }} control
+   */
   async onGroupAction(control) {
-    const group = this.view.renderedGroups?.get(control.dataset.group);
+    const group = control.dataset.group ? this.view.renderedGroups?.get(control.dataset.group) : undefined;
     if (!group) return;
     const action = control.dataset.groupAction;
     if (action === "inspect") {
-      if (control.disabled || globalThis.game?.user?.isGM !== true
+      if (control.disabled || (typeof game !== "undefined" ? game?.user?.isGM : undefined) !== true
         || !group.members.some(entry => entry.uuid === control.dataset.uuid)) return;
       control.disabled = true;
       try { await catalog.openReview({memberUuid: control.dataset.uuid}); }
-      catch (error) { console.error(error); ui.notifications.warn(t("Grouping.OpenFailed")); }
+      catch (error) { console.error(error); if (typeof ui !== "undefined") ui.notifications?.warn(t("Grouping.OpenFailed")); }
       finally { control.disabled = false; }
       return;
     }
@@ -512,7 +670,7 @@ export class SlowInsertPanel {
       if (this.view.expandedGroups.has(group.key)) this.view.expandedGroups.delete(group.key);
       else this.view.expandedGroups.add(group.key);
 
-    } else if (action === "pin" && group.members.some(entry => entry.uuid === control.dataset.uuid)) {
+    } else if (action === "pin" && control.dataset.uuid && group.members.some(entry => entry.uuid === control.dataset.uuid)) {
       this.grouping = { ...this.grouping, pins: { ...this.grouping.pins, [group.key]: control.dataset.uuid } };
     } else if (action === "unpin") {
       const pins = { ...this.grouping.pins }; delete pins[group.key];
@@ -525,14 +683,15 @@ export class SlowInsertPanel {
     this.input.focus();
   }
 
+  /** @param {KeyboardEvent} event */
   onKeydown(event) {
     if (event.defaultPrevented || event.isComposing) return;
     if (event.target === this.input && ["ArrowRight", "ArrowLeft"].includes(event.key)
       && event.altKey && !event.ctrlKey && !event.metaKey) {
       const group = this.view.results[this.view.selected]?.group;
-      if (group?.members.length > 1 && this.view.expandedGroups.has(group.key) !== (event.key === "ArrowRight")) {
+      if (group && group.members.length > 1 && this.view.expandedGroups.has(group.key) !== (event.key === "ArrowRight")) {
         event.preventDefault(); event.stopPropagation();
-        this.onGroupAction({ dataset: { group: group.key, groupAction: "expand" } });
+        void this.onGroupAction({ dataset: { group: group.key, groupAction: "expand" } });
       }
       return;
     }
@@ -550,21 +709,23 @@ export class SlowInsertPanel {
     }
   }
 
+  /** @param {number} index */
   async openItem(index) {
     if (!this.allowed()) return;
     const item = this.view.results[index]?.item;
     if (!item) return;
     this.view.select(index, false);
     try {
-      await item.show();
+      await item.show?.();
     } catch (error) {
       console.error("Slow Insert | Could not open item", error);
-      ui.notifications.warn(t("Status.OpenFailed"));
+      ui.notifications?.warn(t("Status.OpenFailed"));
     }
   }
 
+  /** @param {DragEvent} event */
   onDragStart(event) {
-    const row = event.target.closest(".si-result");
+    const row = /** @type {HTMLElement | null} */ (/** @type {Element | null} */ (event.target)?.closest(".si-result"));
     const item = row && this.view.results[Number(row.dataset.index)]?.item;
     if (!item || !this.allowed() || !event.dataTransfer) { event.preventDefault(); return; }
     // Standard Foundry document drag data; destinations enforce their own permissions.

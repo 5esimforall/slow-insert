@@ -1,8 +1,35 @@
+// @ts-check
+
 import { t, localizeValue } from "./i18n.mjs";
 import { resolveSource } from "./source.mjs";
 import { crLabel, itemTypeLabel } from "./filters.mjs";
 import { sortValueLabel } from "./sorting.mjs";
 
+/**
+ * @typedef {import('../../types/slow-insert.d.ts').BrowseCatalogEntry} BrowseCatalogEntry
+ * @typedef {import('../../types/slow-insert.d.ts').FilterItemData} FilterItemData
+ * @typedef {import('../../types/slow-insert.d.ts').GroupedResultSet} GroupedResultSet
+ * @typedef {import('../../types/slow-insert.d.ts').PreparedSlowInsertEnvironment} PreparedSlowInsertEnvironment
+ * @typedef {import('../../types/slow-insert.d.ts').SearchResultItem} SearchResultItem
+ * @typedef {import('../../types/slow-insert.d.ts').SearchResultWrapper} SearchResultWrapper
+ * @typedef {import('../../types/slow-insert.d.ts').SortRule} SortRule
+ * @typedef {{
+ *   environment: PreparedSlowInsertEnvironment,
+ *   pins: Record<string, string>,
+ *   dataFor: (item: SearchResultItem) => FilterItemData | undefined,
+ *   sortKeys: readonly SortRule[],
+ *   typeLabels: Record<string, Partial<Record<string, string>> | undefined>
+ * }} ResultsViewContext
+ * @typedef {SearchResultWrapper & { group: GroupedResultSet }} RenderedSearchResult
+ */
+
+/**
+ * @template {keyof HTMLElementTagNameMap} K
+ * @param {K} tag
+ * @param {string} [className]
+ * @param {string} [content]
+ * @returns {HTMLElementTagNameMap[K]}
+ */
 function element(tag, className, content) {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -13,13 +40,30 @@ function element(tag, className, content) {
 /** Renders already selected/ordered implementations. Never queries the index
  * or chooses another representative for opening/dragging. */
 export class ResultsView {
+  /**
+   * @param {{ list: HTMLElement, input: HTMLElement, idPrefix: string }} options
+   */
   constructor({ list, input, idPrefix }) {
-    Object.assign(this, { list, input, idPrefix });
+    this.list = list;
+    this.input = input;
+    this.idPrefix = idPrefix;
+    /** @type {RenderedSearchResult[]} */
     this.results = [];
+    /** @type {HTMLElement[]} */
     this.rowElements = [];
     this.selected = -1;
+    /** @type {Set<string>} */
     this.expandedGroups = new Set();
+    /** @type {Map<string, GroupedResultSet>} */
     this.renderedGroups = new Map();
+    /** @type {ResultsViewContext | undefined} */
+    this.context = undefined;
+    /** @type {HTMLDivElement | null} */
+    this.diagnosticSection = null;
+    /** @type {HTMLDivElement | null} */
+    this.diagnosticBody = null;
+    /** @type {HTMLButtonElement | null} */
+    this.diagnosticToggle = null;
   }
 
   clear() {
@@ -33,6 +77,12 @@ export class ResultsView {
     this.input.setAttribute("aria-expanded", "false");
   }
 
+  /**
+   * @param {readonly GroupedResultSet[]} groups
+   * @param {ResultsViewContext} context
+   * @param {boolean} [append]
+   * @param {HTMLElement} [target]
+   */
   render(groups, context, append = false, target = this.list) {
     this.context = context;
     const { environment, pins } = context;
@@ -48,7 +98,7 @@ export class ResultsView {
     for (const group of groups) {
       const wrapper = element("div", "si-result-group");
       wrapper.setAttribute("role", "group");
-      wrapper.setAttribute("aria-label", group.representative.result.item.name);
+      wrapper.setAttribute("aria-label", group.representative.result.item.name ?? "");
       const heading = element("div", "si-group-heading");
       heading.append(this.renderRow(group.representative, group, environment));
       wrapper.append(heading);
@@ -88,7 +138,7 @@ export class ResultsView {
           member.append(pin);
           children.append(member);
         }
-        if (expanded && globalThis.game?.user?.isGM === true) {
+        if (expanded && typeof game !== "undefined" && game?.user?.isGM === true) {
           const inspect = this.groupAction("inspect", group, t("Grouping.Inspect"));
           inspect.dataset.uuid = group.representative.uuid;
           inspect.classList.add("si-group-inspect");
@@ -106,6 +156,10 @@ export class ResultsView {
     } else target.append(fragment);
   }
 
+  /**
+   * @param {readonly GroupedResultSet[]} groups
+   * @param {{ count: number, expanded: boolean, onToggle: () => void }} options
+   */
   renderDiagnostics(groups, { count, expanded, onToggle }) {
     if (!count) return;
     this.diagnosticSection = element("div", "si-diagnostics");
@@ -135,23 +189,30 @@ export class ResultsView {
     if (expanded) this.appendDiagnostics(groups);
   }
 
+  /** @param {readonly GroupedResultSet[]} groups */
   appendDiagnostics(groups) {
-    this.render(groups, this.context, true, this.diagnosticBody);
+    if (this.diagnosticBody && this.context) this.render(groups, this.context, true, this.diagnosticBody);
   }
 
   syncRowOrder() {
     const selectedRow = this.rowElements[this.selected];
     const byRow = new Map(this.rowElements.map((row, index) => [row, this.results[index]]));
-    this.rowElements = [...this.list.querySelectorAll(".si-result")];
+    this.rowElements = /** @type {HTMLElement[]} */ ([...this.list.querySelectorAll(".si-result")]);
     this.results = this.rowElements.map((row, index) => {
       row.dataset.index = String(index);
       row.id = `${this.idPrefix}-result-${index}`;
-      return byRow.get(row);
+      return /** @type {RenderedSearchResult} */ (byRow.get(row));
     });
     this.selected = this.rowElements.indexOf(selectedRow);
     this.select(this.selected, false);
   }
 
+  /**
+   * @param {string} action
+   * @param {GroupedResultSet} group
+   * @param {string} label
+   * @returns {HTMLButtonElement}
+   */
   groupAction(action, group, label) {
     const control = element("button", "si-group-button", label);
     control.type = "button";
@@ -160,6 +221,13 @@ export class ResultsView {
     return control;
   }
 
+  /**
+   * @param {BrowseCatalogEntry} entry
+   * @param {GroupedResultSet} group
+   * @param {PreparedSlowInsertEnvironment} environment
+   * @param {boolean} [member]
+   * @returns {HTMLButtonElement}
+   */
   renderRow(entry, group, environment, member = false) {
     const { item } = entry.result;
     const index = this.results.length;
@@ -181,7 +249,7 @@ export class ResultsView {
     image.addEventListener("error", () => { image.hidden = true; }, { once: true });
     const label = element("span", "si-label");
     const nameLine = element("span", "si-name-line");
-    if (entry.risk) {
+    if ('risk' in entry && entry.risk) {
       const hint = t(`Grouping.Risk.${entry.risk}`);
       const risk = element("span", "si-risk");
       risk.setAttribute("role", "img");
@@ -193,30 +261,30 @@ export class ResultsView {
     }
     nameLine.append(element("span", "si-name", item.name || t("Panel.Unnamed")));
     label.append(nameLine);
-    const data = this.context.dataFor(item);
+    const data = this.context?.dataFor(item);
     const subtitle = data?.monster ? t("Panel.MonsterCR", { cr: data.cr === null ? t("Unknown") : crLabel(data.cr) })
-      : itemTypeLabel(item.subType, this.context.typeLabels[item.documentType], environment) || t("Panel.Item");
+      : itemTypeLabel(item.subType, this.context?.typeLabels?.[item.documentType], environment) || t("Panel.Item");
     const details = [subtitle];
-    const sortKeys = this.context.sortKeys;
+    const sortKeys = this.context?.sortKeys ?? [];
     for (const key of sortKeys) {
       if (key.field === "cr" && data?.monster) continue;
       const value = sortValueLabel(key.field, item, data, environment);
       if (value && !details.includes(value)) details.push(value);
     }
     if (group.members.length > 1) {
-      details.push(group.rules);
+      if (group.rules) details.push(group.rules);
       if (!member && group.kind === "exact") details.push(t("Grouping.Exact"));
       if (member) {
         if (entry.uuid === group.representative.uuid) details.push(t("Grouping.Default"));
-        for (const tag of entry.tags) details.push(t(`Grouping.Tag.${tag}`));
+        if ('tags' in entry && entry.tags) for (const tag of entry.tags) details.push(t(`Grouping.Tag.${tag}`));
       }
     }
     const detailText = details.filter(Boolean).join(" · ");
     const typeLabel = element("span", "si-type", detailText);
     typeLabel.title = detailText;
     label.append(typeLabel);
-    if (member) label.append(element("span", "si-pack", item.packageName || item.package || entry.uuid));
-    if (entry.warning && globalThis.game?.user?.isGM === true) {
+    if (member) label.append(element("span", "si-pack", String(item.packageName || item.package || entry.uuid)));
+    if (entry.warning && typeof game !== "undefined" && game?.user?.isGM === true) {
       const warning = element("span", "si-warning", localizeValue(`TRUESIGHT.Grouping.Review.${entry.warning}`, environment));
       warning.title = t("Grouping.ReviewHint");
       label.append(warning);
@@ -229,6 +297,10 @@ export class ResultsView {
     return row;
   }
 
+  /**
+   * @param {number} index
+   * @param {boolean} [scroll]
+   */
   select(index, scroll = true) {
     this.rowElements[this.selected]?.setAttribute("aria-selected", "false");
     this.selected = index;

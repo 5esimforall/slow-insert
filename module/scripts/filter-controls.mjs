@@ -1,19 +1,46 @@
+// @ts-check
+
 import { t } from "./i18n.mjs";
 import { SCHEMES, GROUPS, CR_OPTIONS, crLabel, activeFilters, normalizeFilters, resetProfile, setGroup, setScheme } from "./filters.mjs";
 
+/**
+ * @typedef {import('../../types/slow-insert.d.ts').CrRange} CrRange
+ * @typedef {import('../../types/slow-insert.d.ts').FilterGroupValue} FilterGroupValue
+ * @typedef {import('../../types/slow-insert.d.ts').FilterOptionEntry} FilterOptionEntry
+ * @typedef {import('../../types/slow-insert.d.ts').FilterOptionsByScheme} FilterOptionsByScheme
+ * @typedef {import('../../types/slow-insert.d.ts').FilterScheme} FilterScheme
+ * @typedef {import('../../types/slow-insert.d.ts').FilterState} FilterState
+ */
+
+/**
+ * @template {keyof HTMLElementTagNameMap} K
+ * @param {K} tag
+ * @param {string} [className]
+ * @param {string} [text]
+ * @returns {HTMLElementTagNameMap[K]}
+ */
 function node(tag, className, text) {
   const el = document.createElement(tag);
   if (className) el.className = className;
   if (text) el.textContent = text;
   return el;
 }
+/**
+ * @param {string} className
+ * @param {string} text
+ * @returns {HTMLButtonElement}
+ */
 function button(className, text) {
   const el = node("button", className, text);
   el.type = "button";
   return el;
 }
 
-/** Shared presentation for the display options at the bottom of the drawer. */
+/**
+ * Shared presentation for the display options at the bottom of the drawer.
+ * @param {{ label: string, ariaLabel?: string, hint: string }} options
+ * @returns {{ root: HTMLLabelElement, input: HTMLInputElement, state: HTMLSpanElement }}
+ */
 export function createFilterSwitch({ label, ariaLabel = label, hint }) {
   const root = node("label", "si-filter-switch");
   root.title = hint;
@@ -28,27 +55,58 @@ export function createFilterSwitch({ label, ariaLabel = label, hint }) {
   return { root, input, state };
 }
 
+/**
+ * @param {any} [value]
+ * @returns {Record<FilterScheme, Record<string, boolean>>}
+ */
 export function normalizeFilterExpansion(value) {
+  /** @type {Record<string, Record<string, boolean>>} */
   const result = {};
   for (const [scheme, { groups }] of Object.entries(SCHEMES)) {
     result[scheme] = {};
     for (const id of groups) if (typeof value?.[scheme]?.[id] === "boolean") result[scheme][id] = value[scheme][id];
   }
-  return result;
+  return /** @type {Record<FilterScheme, Record<string, boolean>>} */ (result);
 }
 
 /** The 本书速查 interaction: scheme-specific checkbox groups with All/Clear. */
 export class FilterControls {
+  /**
+   * @param {{
+   *   state: any,
+   *   dnd5e: boolean,
+   *   onChange: (state: FilterState) => void,
+   *   expansion?: any,
+   *   onExpansionChange?: (expansion: Record<FilterScheme, Record<string, boolean>>) => void
+   * }} options
+   */
   constructor({ state, dnd5e, onChange, expansion, onExpansionChange }) {
     this.state = normalizeFilters(state);
     this.onChange = onChange;
     this.expansion = normalizeFilterExpansion(expansion);
     this.onExpansionChange = onExpansionChange;
+    /** @type {FilterOptionsByScheme} */
     this.options = {};
+    /** @type {HTMLElement | null} */
+    this.focusTarget = null;
+    /** @type {((value: boolean) => void) | undefined} */
+    this.onExpanded = undefined;
+    this.expanded = false;
+    /** @type {FilterScheme | undefined} */
+    this.renderedScheme = undefined;
+    /** @type {HTMLInputElement | undefined} */
+    this.sourceSearch = undefined;
+    /** @type {Array<{ id: string, option: FilterOptionEntry, input: HTMLInputElement, label: HTMLLabelElement }>} */
+    this.checks = [];
+    /** @type {Array<{ id: string, count: HTMLSpanElement }>} */
+    this.groups = [];
+    /** @type {Array<{ select: HTMLSelectElement, bound: "min" | "max" }>} */
+    this.ranges = [];
     this.root = node("div", "si-filters");
     const schemeRow = node("label", "si-scheme-row");
     schemeRow.append(node("span", "", t("Filter.Scheme")));
     this.dnd5e = dnd5e;
+    /** @type {HTMLSelectElement[]} */
     this.schemeSelectors = [];
     this.scheme = this.createSchemeSelect();
     schemeRow.append(this.scheme);
@@ -95,6 +153,7 @@ export class FilterControls {
     this.renderGroups();
   }
 
+  /** @returns {HTMLSelectElement} */
   createSchemeSelect() {
     const select = node("select", "si-scheme");
     select.setAttribute("aria-label", t("Filter.Scheme"));
@@ -111,6 +170,7 @@ export class FilterControls {
     return select;
   }
 
+  /** @param {string} id */
   selectScheme(id) {
     if (id === this.state.scheme) return;
     this.state = setScheme(this.state, id);
@@ -120,6 +180,7 @@ export class FilterControls {
     this.onChange(this.state);
   }
 
+  /** @param {boolean} value @param {boolean} [focus] */
   setExpanded(value, focus = false) {
     this.expanded = value;
     this.onExpanded?.(value);
@@ -128,19 +189,23 @@ export class FilterControls {
     this.updateState();
     if (focus) (this.focusTarget ?? this.toggle).focus();
   }
+  /** @param {FilterOptionsByScheme} options */
   setOptions(options) { this.options = options; this.renderGroups(); }
 
   renderGroups() {
     const sameScheme = this.renderedScheme === this.state.scheme;
     // Snapshot before replacement as native toggle events may still be queued.
-    for (const details of this.body.querySelectorAll("details")) this.rememberExpansion(this.renderedScheme, details.dataset.group, details.open);
+    for (const details of this.body.querySelectorAll("details")) {
+      if (this.renderedScheme && details.dataset.group) this.rememberExpansion(this.renderedScheme, details.dataset.group, details.open);
+    }
     const query = sameScheme ? this.sourceSearch?.value || "" : "";
     this.renderedScheme = this.state.scheme;
     this.body.replaceChildren();
     this.checks = [];
     this.groups = [];
     this.ranges = [];
-    if (!this.options[this.state.scheme]) {
+    const schemeOptions = this.options[this.state.scheme];
+    if (!schemeOptions) {
       this.body.append(node("p", "si-filter-help", t("Status.Waiting")));
       this.updateState();
       return;
@@ -160,7 +225,7 @@ export class FilterControls {
       details.append(node("summary", "", t(group.label)));
       if (group.range) {
         const row = node("div", "si-cr-range");
-        for (const [bound, title] of [["min", t("Filter.Minimum")], ["max", t("Filter.Maximum")]]) {
+        for (const [bound, title] of /** @type {const} */ ([["min", t("Filter.Minimum")], ["max", t("Filter.Maximum")]])) {
           const label = node("label", "", title);
           const select = node("select", "");
           select.setAttribute("aria-label", t("Filter.CRBound", { bound: title }));
@@ -173,7 +238,8 @@ export class FilterControls {
             select.append(option);
           }
           select.addEventListener("change", () => this.changeGroup(id, {
-            ...this.state.profiles[this.state.scheme][id], [bound]: select.value === "" ? null : Number(select.value)
+            .../** @type {CrRange} */ (this.state.profiles[this.state.scheme][id]),
+            [bound]: select.value === "" ? null : Number(select.value)
           }));
           label.append(select);
           row.append(label);
@@ -205,25 +271,28 @@ export class FilterControls {
           details.append(this.sourceSearch);
           this.sourceSearch.title = t("Source.FilterHelp");
         }
-        if (id === "classes") details.querySelector("summary").title = t("Filter.ClassesHelp");
+        if (id === "classes") {
+          const summary = details.querySelector("summary");
+          if (summary) summary.title = t("Filter.ClassesHelp");
+        }
         const choices = node("div", "si-filter-options");
         let sourceSection;
-        for (const option of this.options[this.state.scheme][id] ?? []) {
+        for (const option of schemeOptions[id] ?? []) {
           if (id === "source" && option.section !== sourceSection) {
             sourceSection = option.section;
             const heading = node("div", "si-source-section", t(sourceSection === "review" ? "Source.ReviewSection" : "Source.BooksSection"));
-            heading.dataset.section = sourceSection;
+            if (sourceSection) heading.dataset.section = sourceSection;
             choices.append(heading);
           }
           const label = node("label", "si-filter-choice");
           label.title = t("Filter.OptionHint", { title: option.title, count: option.count });
-          if (id === "source") label.dataset.sourceStatus = option.section;
+          if (id === "source" && option.section) label.dataset.sourceStatus = option.section;
           const input = node("input", "");
           input.type = "checkbox";
           input.setAttribute("aria-label", t("Filter.OptionLabel", { group: t(group.label), option: option.label }));
           input.addEventListener("change", () => {
-            const values = this.options[this.state.scheme][id].map(x => x.value);
-            const selected = new Set(this.state.profiles[this.state.scheme][id] ?? values);
+            const values = (this.options[this.state.scheme]?.[id] ?? []).map(x => x.value);
+            const selected = new Set(/** @type {string[] | null} */ (this.state.profiles[this.state.scheme][id]) ?? values);
             input.checked ? selected.add(option.value) : selected.delete(option.value);
             const all = !group.optional && selected.size === values.length && values.every(value => selected.has(value));
             this.changeGroup(id, all ? null : [...selected]);
@@ -241,6 +310,11 @@ export class FilterControls {
     this.updateState();
   }
 
+  /**
+   * @param {FilterScheme} scheme
+   * @param {string} id
+   * @param {boolean} open
+   */
   rememberExpansion(scheme, id, open) {
     if (!SCHEMES[scheme]?.groups.includes(id) || this.expansion[scheme][id] === open) return;
     this.expansion[scheme][id] = open;
@@ -252,10 +326,11 @@ export class FilterControls {
     for (const { id, option, label } of this.checks ?? []) {
       if (id === "source") label.hidden = !`${option.label} ${option.title} ${option.searchText || ""}`.toLocaleLowerCase().includes(query);
     }
-    for (const heading of this.body.querySelectorAll(".si-source-section")) {
+    for (const heading of /** @type {NodeListOf<HTMLElement>} */ (this.body.querySelectorAll(".si-source-section"))) {
       heading.hidden = !this.checks.some(({ id, option, label }) => id === "source" && option.section === heading.dataset.section && !label.hidden);
     }
   }
+  /** @param {string} id @param {FilterGroupValue} selected */
   changeGroup(id, selected) {
     this.state = setGroup(this.state, id, selected);
     this.updateState();
@@ -273,18 +348,28 @@ export class FilterControls {
     this.active.replaceChildren();
     const profile = this.state.profiles[this.state.scheme];
     for (const { id, option, input, label } of this.checks ?? []) {
-      input.checked = profile[id] === null || profile[id].includes(option.value);
+      const selected = /** @type {string[] | null} */ (profile[id]);
+      input.checked = selected === null || selected.includes(option.value);
       label.dataset.checked = String(input.checked);
     }
     for (const { id, count } of this.groups ?? []) {
-      const selected = profile[id];
+      const selected = /** @type {string[] | null} */ (profile[id]);
       count.textContent = selected === null ? t("Filter.AllSelected") : t("Filter.SelectedCount", { count: selected.length });
     }
-    for (const { select, bound } of this.ranges ?? []) select.value = profile.cr[bound] === null ? "" : String(profile.cr[bound]);
+    for (const { select, bound } of this.ranges ?? []) {
+      const range = /** @type {CrRange} */ (profile.cr);
+      select.value = range[bound] === null ? "" : String(range[bound]);
+    }
     for (const { group, selected } of active) {
       const config = GROUPS[group];
-      const value = config.range ? `${selected.min === null ? t("Filter.Unlimited") : crLabel(selected.min)}–${selected.max === null ? t("Filter.Unlimited") : crLabel(selected.max)}`
-        : selected.length ? t("Filter.SelectedCount", { count: selected.length }) : t("Filter.NoneSelected");
+      let value;
+      if (config.range) {
+        const range = /** @type {CrRange} */ (selected);
+        value = `${range.min === null ? t("Filter.Unlimited") : crLabel(range.min)}–${range.max === null ? t("Filter.Unlimited") : crLabel(range.max)}`;
+      } else {
+        const list = /** @type {string[]} */ (selected);
+        value = list.length ? t("Filter.SelectedCount", { count: list.length }) : t("Filter.NoneSelected");
+      }
       const chip = button("si-filter-active-chip", t("Filter.ActiveChip", { group: t(config.label), value }));
       chip.setAttribute("aria-label", t("Filter.ResetGroup", { group: t(config.label) }));
       chip.addEventListener("click", () => {

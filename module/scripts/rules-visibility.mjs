@@ -17,7 +17,7 @@ export function registerRulesDisplay(game, moduleId) {
     name: "SLOWINSERT.Rules.Name", hint: "SLOWINSERT.Rules.Hint",
     scope: "client", config: true, type: String, default: "system",
     choices: { system: "SLOWINSERT.Rules.System", "5e": "SLOWINSERT.Rules.Legacy", "5r": "SLOWINSERT.Rules.Revised" },
-    onChange: () => (/** @type {any} */ (globalThis)).Hooks.callAll(RULES_CHANGED)
+    onChange: () => { if (typeof Hooks !== "undefined") Hooks.callAll(RULES_CHANGED); }
   });
 }
 

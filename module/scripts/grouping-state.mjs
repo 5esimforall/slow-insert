@@ -4,7 +4,7 @@
 /**
  * @param {{ id?: string } | null | undefined} world
  * @param {{ id?: string } | string | null | undefined} user
- * @returns {string}
+ * @returns {`browseGrouping-${string}`}
  */
 export const preferenceSettingKey = (world, user) => {
   const userId = typeof user === 'string' ? user : user?.id;

@@ -29,7 +29,7 @@ export function normalizeGrouping(value) {
 /**
  * Reapplying a review can merge or split groups; reconcile current pins by membership.
  * @param {Record<string, string>} pins
- * @param {Map<string, BrowseCatalogEntry>} entries
+ * @param {Map<string, { key: string | null }>} entries
  * @returns {Record<string, string>}
  */
 export function reconcilePins(pins, entries) {
