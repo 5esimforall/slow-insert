@@ -6,7 +6,7 @@ import {normalizeSorting} from '../module/scripts/sorting.mjs';
 export async function runGroupingInspectionChecks() {
   if (!globalThis.fixtureItems || !new URL(location.href).searchParams.has('grouping')) throw Error('Grouping browser fixture required');
   const {check,checks}=checker(),catalog=game.modules.get('truesight').api.catalog,panel=ui.slowinsert.panel;
-  const before={isGM:game.user.isGM,review:structuredClone(game.settings.get('truesight','review')??{schemaVersion:1,active:null,previous:null,excluded:[]}),
+  const before={isGM:game.user.isGM,review:structuredClone(game.settings.get('truesight','review')??{schemaVersion:2,active:null,previous:null,excluded:[]}),
     query:panel.input.value,filters:panel.filters,grouping:panel.grouping,sorting:panel.sorting,
     expanded:new Set(panel.view.expandedGroups),tab:ui.sidebar.tabGroups.primary};
   let review;
