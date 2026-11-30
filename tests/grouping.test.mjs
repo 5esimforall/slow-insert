@@ -82,30 +82,49 @@ test('source filters and all-copies retain the same permitted matching family me
  for(const enabled of [true,false]){const output=groupSearchResults([],fresh,{query:'独特译名',preferences:normalizeGrouping({version:2,enabled}),accept:r=>r!==rows[1]});assert.equal(output.rawCount,1);assert.equal(output.groups[0].representative.uuid,rows[0].item.uuid);}
  assert.equal(groupSearchResults([],cat,{query:'missing'}).groups.length,0);
 });
-test('SRD sorts last unless manually preferred, indexed automation ranks ahead of ordinary non-SRD',()=>{
- const rows=[spell('a'),spell('b',{flags:{'chris-premades':{info:{identifier:'spell'}}}}),spell('c',{system:{source:{book:'SRD 5.1',rules:'2014'}}})];
- const cat=catalog(rows),key='spell:2014:example-spell';let group=groupSearchResults(rows,cat).groups[0];assert.equal(group.representative.uuid,rows[1].item.uuid);assert.equal(group.members.at(-1).uuid,rows[2].item.uuid);
- const preferences=normalizeGrouping({version:2,pins:{[key]:rows[2].item.uuid}});group=groupSearchResults(rows,cat,{preferences}).groups[0];assert.equal(group.representative.uuid,rows[2].item.uuid);
- group=groupSearchResults(rows,cat,{preferences,accept:r=>r!==rows[2]}).groups[0];assert.equal(group.representative.uuid,rows[1].item.uuid);assert.equal(preferences.pins[key],rows[2].item.uuid);
+test('installed hot implementations share tier without SRD, automation, or Han bias unless pinned', () => {
+ const rows = [
+  spell('z-zh', { name: '示例法术', system: { source: { book: 'PHB', rules: '2014' } }, flags: { 'chris-premades': { info: { identifier: 'spell' } } } }),
+  spell('a-srd', { name: 'Example Spell', package: 'dnd5e.spells', system: { source: { book: 'SRD 5.1', rules: '2014' } } }),
+  spell('m-third', { name: 'Third Party Spell', package: 'homebrew.spells', system: { source: { book: 'HB', rules: '2014' } } }),
+ ];
+ const cat = catalog(rows), key = 'spell:2014:example-spell';
+ let group = groupSearchResults(rows, cat).groups[0];
+ assert.deepEqual(group.members.map(e => e.uuid), [rows[1].item.uuid, rows[2].item.uuid, rows[0].item.uuid]);
+ assert.equal(group.representative.uuid, rows[1].item.uuid);
+
+ const preferences = normalizeGrouping({ version: 2, pins: { [key]: rows[0].item.uuid } });
+ group = groupSearchResults(rows, cat, { preferences }).groups[0];
+ assert.equal(group.representative.uuid, rows[0].item.uuid);
+ group = groupSearchResults(rows, cat, { preferences, accept: r => r !== rows[0] }).groups[0];
+ assert.equal(group.representative.uuid, rows[1].item.uuid);
+ assert.equal(preferences.pins[key], rows[0].item.uuid);
 });
-test('a Chinese or bilingual name wins within an eligible group unless the user pins another member',()=>{
- const english=spell('a',{package:'dnd-players-handbook.spells',flags:{'chris-premades':{info:{identifier:'spell'}}}});
- for(const name of ['示例法术','示例法术 Example Spell']) {
-  const translated=spell('b',{name,system:{source:{book:'SRD 5.1',rules:'2014'}}});
-  const rows=[english,translated],cat=catalog(rows);
-  const {groups:[group],rawCount}=groupSearchResults([english],cat,{query:'Example Spell'});
-  assert.equal(rawCount,2);
-  assert.equal(group.representative.result.item,translated.item);
-  assert.deepEqual(group.members.map(e=>e.result.item),[translated.item,english.item]);
-  assert.equal(group.pinned,false);
-  const preferences=normalizeGrouping({version:2,pins:{[group.key]:english.item.uuid}});
-  const pinned=groupSearchResults(rows,cat,{preferences}).groups[0];
-  assert.equal(pinned.representative.result.item,english.item);
-  assert.equal(pinned.pinned,true);
-  const filtered=groupSearchResults(rows,cat,{accept:r=>r!==translated}).groups[0];
-  assert.equal(filtered.representative.result.item,english.item);
-  assert.deepEqual(filtered.members.map(e=>e.uuid),[english.item.uuid]);
- }
+
+test('delivery tiers rank installed hot > cold > fallback/external regardless of language unless pinned', () => {
+ const hot = spell('z-hot', { package: 'dnd5e.spells', name: 'Fireball SRD', originalName: 'Example Spell', system: { source: { book: 'SRD 5.1', rules: '2014' } } });
+ const cold = spell('b-cold', { package: 'cold.spells', name: '冷库火球术' });
+ const fallback = spell('a-fallback', { package: 'fallback.spells', name: '按需兜底火球术' });
+ const { environment } = groupingFixture();
+ environment.packs.set('cold.spells', { metadata: { flags: { truesight: { delivery: 'cold' } } } });
+ environment.packs.set('fallback.spells', { metadata: { flags: { truesight: { delivery: 'fallback' } } } });
+
+ const rows = [fallback, cold, hot];
+ const cat = catalog(rows, environment), key = 'spell:2014:example-spell';
+ const group = groupSearchResults(rows, cat).groups[0];
+ assert.deepEqual(group.members.map(e => e.uuid), [hot.item.uuid, cold.item.uuid, fallback.item.uuid]);
+ assert.equal(group.representative.uuid, hot.item.uuid);
+ assert.equal(group.pinned, false);
+
+ // When hot copy is excluded, cold beats fallback
+ const withoutHot = groupSearchResults(rows, cat, { accept: r => r !== hot }).groups[0];
+ assert.equal(withoutHot.representative.uuid, cold.item.uuid);
+
+ // Explicit pin lets user promote fallback to default cleanly
+ const preferences = normalizeGrouping({ version: 2, pins: { [key]: fallback.item.uuid } });
+ const pinned = groupSearchResults(rows, cat, { preferences }).groups[0];
+ assert.equal(pinned.representative.uuid, fallback.item.uuid);
+ assert.equal(pinned.pinned, true);
 });
 test('SRD relies on source evidence, not publisher identity or license flags',()=>{
  assert.equal(isSrdSource({system:{source:{book:'SRD 5.1'}}}),true);

@@ -76,13 +76,20 @@ test('session invalidation rebuilds metadata without silently recalculating appl
   assert.equal(page.rawCount, 7);
 });
 
-test('translated names change only their own group representative, not cross-group relevance', () => {
+test('pinning a translated member changes only its own group representative, not cross-group relevance', () => {
   const english = spell('a', { name: 'First Spell', system: { identifier: 'first-spell' } });
   const original = spell('b');
   const translated = spell('c', { name: '示例法术 Example Spell' });
   const standalone = spell('d', { name: '其他法术 Other Spell', system: { identifier: 'other-spell' } });
   const f = fixture([english, original, standalone, translated]);
-  const grouped = f.session.search({ ...f.options, query: 'Spell' });
+  const key = f.options.snapshot.records[translated.item.uuid].key;
+  const unpinned = f.session.search({ ...f.options, query: 'Spell' });
+  assert.deepEqual(unpinned.groups.map(g => g.representative.result.item), [english.item, original.item, standalone.item]);
+  const grouped = f.session.search({
+    ...f.options,
+    query: 'Spell',
+    grouping: normalizeGrouping({ version: 2, pins: { [key]: translated.item.uuid } }),
+  });
   assert.deepEqual(grouped.groups.map(g => g.representative.result.item), [english.item, translated.item, standalone.item]);
   assert.equal(grouped.rawCount, 4);
   const copies = f.session.search({ ...f.options, query: 'Spell', grouping: { ...f.options.grouping, enabled: false } });

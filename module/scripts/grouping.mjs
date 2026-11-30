@@ -47,29 +47,36 @@ export function reconcilePins(pins, entries) {
 }
 
 /**
+ * Classify how a member is delivered so installed hot content stays ahead of
+ * archived cold vaults and on-demand fallback / external providers.
+ * @param {BrowseCatalogEntry} entry
+ * @returns {number}
+ */
+function deliveryTier(entry) {
+  const tags = "tags" in entry && Array.isArray(entry.tags) ? entry.tags : null;
+  if (tags?.includes("fallback")) return 2;
+  const evidence = "evidence" in entry && entry.evidence && typeof entry.evidence === "object"
+    ? /** @type {{ source?: { external?: boolean } | null }} */ (entry.evidence)
+    : null;
+  const external = entry.uuid.startsWith("@") || evidence?.source?.external === true;
+  if (external) return 2;
+  if (tags?.includes("cold")) return 1;
+  return 0;
+}
+
+/**
  * @param {BrowseCatalogEntry[]} entries
  * @param {string} key
  * @param {GroupingPreferences} preferences
  * @returns {BrowseCatalogEntry[]}
  */
-function prioritizeMembers(entries,key,preferences) {
-  const pin=preferences.pins[key];
-  /** @param {BrowseCatalogEntry} entry */
-  const hasHanName=entry=>/\p{Script=Han}/u.test(entry.result.item.name ?? "");
-  /** @param {BrowseCatalogEntry} entry */
-  const automated=entry=>!('srd' in entry && entry.srd) && 'tags' in entry && entry.tags?.includes("automation")===true;
-  /** @param {BrowseCatalogEntry} entry */
-  const publisher=entry=>{
-    const pack=entry.result.item.package || entry.uuid.match(/^Compendium\.([^.]+\.[^.]+)\./)?.[1] || "";
-    return /^(dnd-players-handbook|dnd-monster-manual|dnd-dungeon-masters-guide)\./.test(pack)?0:pack.startsWith("dnd5e.")?1:2;
-  };
-  // An explicit client pin wins, then a visible name containing Han characters.
-  // Within the same name priority, keep the existing implementation ranking.
-  return entries.slice().sort((a,b)=>Number(b.uuid===pin)-Number(a.uuid===pin)
-    || Number(hasHanName(b))-Number(hasHanName(a))
-    || Number(Boolean('srd' in a && a.srd))-Number(Boolean('srd' in b && b.srd))
-    || Number(automated(b))-Number(automated(a))
-    || publisher(a)-publisher(b)
+function prioritizeMembers(entries, key, preferences) {
+  const pin = preferences.pins[key];
+  // Explicit client pins win first, then delivery tier (installed hot > cold > fallback/external),
+  // leaving installed hot sources unbiased relative to one another.
+  return entries.slice().sort((a, b) =>
+    Number(b.uuid === pin) - Number(a.uuid === pin)
+    || deliveryTier(a) - deliveryTier(b)
     || a.uuid.localeCompare(b.uuid));
 }
 

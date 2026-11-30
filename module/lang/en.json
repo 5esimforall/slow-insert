@@ -182,6 +182,8 @@
   "SLOWINSERT.Grouping.Status": "Showing {count}/{total} groups · {raw} entries · {scheme}",
   "SLOWINSERT.Grouping.Tag.automation": "Automation flags",
   "SLOWINSERT.Grouping.Tag.dependency": "Advancement dependency",
+  "SLOWINSERT.Grouping.Tag.cold": "Cold archive",
+  "SLOWINSERT.Grouping.Tag.fallback": "On-demand fallback",
   "SLOWINSERT.Grouping.Review.edition": "Edition conflict",
   "SLOWINSERT.Grouping.Review.spell": "Missing or conflicting spell level / school",
   "SLOWINSERT.Grouping.Review.stale": "Grouping needs review",

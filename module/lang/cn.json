@@ -182,6 +182,8 @@
   "SLOWINSERT.Grouping.Status": "显示 {count}/{total} 组 · {raw} 条目 · {scheme}",
   "SLOWINSERT.Grouping.Tag.automation": "自动化标记",
   "SLOWINSERT.Grouping.Tag.dependency": "成长依赖",
+  "SLOWINSERT.Grouping.Tag.cold": "冷库",
+  "SLOWINSERT.Grouping.Tag.fallback": "按需兜底",
   "SLOWINSERT.Grouping.Review.edition": "版次冲突",
   "SLOWINSERT.Grouping.Review.spell": "法术环阶或学派缺失／冲突",
   "SLOWINSERT.Grouping.Review.stale": "归组待复核",
