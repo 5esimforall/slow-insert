@@ -28,7 +28,7 @@ import { hidesRevisedContent, RULES_CHANGED } from "./rules-visibility.mjs";
  */
 
 export const MODULE_ID = "slow-insert";
-export const MODULE_VERSION = "0.6.26";
+export const MODULE_VERSION = "0.6.27";
 
 /**
  * @template {keyof HTMLElementTagNameMap} K
