@@ -5,6 +5,7 @@ import { resolveSource } from "./source.mjs";
 import { canonicalUuid } from "./catalog-api.mjs";
 import { lookupReference } from "./reference.mjs";
 import { prepareSourceEnvironment } from "./source-resolution.mjs";
+export { FILTER_INDEX_FIELDS, ACTOR_FILTER_INDEX_FIELDS } from "./module-config.mjs";
 
 /**
  * @typedef {import('../../types/slow-insert.d.ts').BrowseCatalogEntry} BrowseCatalogEntry
@@ -23,13 +24,6 @@ import { prepareSourceEnvironment } from "./source-resolution.mjs";
  * @typedef {import('../../types/slow-insert.d.ts').SlowInsertEnvironment} SlowInsertEnvironment
  */
 
-export const FILTER_INDEX_FIELDS = Object.freeze([
-  "system.level", "system.school", "system.activation.type", "system.properties", "system.identifier",
-  "system.materials.cost", "system.materials.consumed", "system.rarity", "system.type.value", "system.attunement"
-]);
-export const ACTOR_FILTER_INDEX_FIELDS = Object.freeze([
-  "system.details.cr", "system.details.type.value", "system.traits.size", "system.resources.legact.max"
-]);
 /**
  * @param {string} group
  * @param {readonly string[]} values

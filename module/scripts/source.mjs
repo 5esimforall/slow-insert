@@ -2,6 +2,7 @@
 
 import { t } from "./i18n.mjs";
 import { identifySource, prepareSourceEnvironment } from "./source-resolution.mjs";
+export { SOURCE_INDEX_FIELDS } from "./module-config.mjs";
 
 /**
  * @typedef {import('../../types/slow-insert.d.ts').ResolvedSourceDisplay} ResolvedSourceDisplay
@@ -11,10 +12,6 @@ import { identifySource, prepareSourceEnvironment } from "./source-resolution.mj
  * @typedef {import('../../types/slow-insert.d.ts').SourceItemInput} SourceItemInput
  */
 
-/** Small metadata only; no descriptions, effects, or document loading. */
-export const SOURCE_INDEX_FIELDS = Object.freeze([
-  "system.source.book", "system.source.rules", "system.source.custom", "system.source.page"
-]);
 /**
  * @template T
  * @param {readonly T[]} values

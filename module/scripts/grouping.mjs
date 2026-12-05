@@ -1,6 +1,8 @@
 // @ts-check
 
 import {canonicalUuid} from "./catalog-api.mjs";
+import {normalizeGrouping} from "./grouping-state.mjs";
+export {normalizeGrouping};
 
 /**
  * @typedef {import('../../types/slow-insert.d.ts').BrowseCatalog} BrowseCatalog
@@ -14,16 +16,6 @@ import {canonicalUuid} from "./catalog-api.mjs";
 const text = value => typeof value === "string" ? value.trim() : "";
 /** @param {unknown} value @returns {string} */
 const normalName = value => text(value).normalize("NFKC").toLowerCase().replace(/[\s()（）]/g, "");
-
-/**
- * @param {any} [value]
- * @returns {GroupingPreferences}
- */
-export function normalizeGrouping(value) {
-  const saved=value?.version===2?value:{};
-  const pins=Object.fromEntries(Object.entries(saved.pins??{}).filter(([key,uuid])=>key.length<500&&typeof uuid==="string"&&uuid.length<500).slice(0,5000));
-  return {version:2,enabled:saved.enabled!==false,pins};
-}
 
 /**
  * Reapplying a review can merge or split groups; reconcile current pins by membership.

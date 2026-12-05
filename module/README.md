@@ -1,14 +1,17 @@
 # Slow Insert v0.6.25
 
-依赖 Quick Insert 的右侧常驻速查面板。显示来源徽标，支持打开条目和原生拖放，不修改 Quick Insert 本身。
+基于 Quick Insert 与 Truesight 的右侧常驻速查面板。显示来源徽标，支持打开条目和原生拖放，不修改 Quick Insert 本身。
 
 ## 环境与安装
 
 - Foundry VTT v13（开发目标 13.351）。
 - Quick Insert ≥ 3.7.8；适配与源码检查基于 3.7.8。
+- 真实视觉 · Truesight ≥ 0.1.13（API v1）；归组、来源解析和速查表书目均依赖它。
 - 三套专用速查针对 D&D5e 5.2.5。其他系统可在「全部条目」和「全部物品」中按类型、来源筛选。
 
 把 `slow-insert` 文件夹放入 Foundry 用户数据的 `Data/modules`，重启 Foundry，在世界的模块管理中启用 Quick Insert、真实视觉 · Truesight 与 Slow Insert。更新后需要重载客户端，才能注册新增的索引字段。
+
+若 Truesight 未安装、在当前世界未启用，或 API 不兼容，Slow Insert 本次不会启动，也不会注册自己的搜索侧栏、快捷键或宏 API。每个客户端加载世界时只提示一次具体原因；GM 还会看到安装、启用或更换兼容版本的指引。修复依赖后重载世界即可使用。
 
 没有在线更新地址；这是本地发行版。安装和更新不改变世界条目或模块启用状态。
 
@@ -105,7 +108,7 @@ v0.0.2 的三态筛选与新复选框语义不同，升级时一次性重置旧�
 
 开发项目位于 `/Users/arctic/Arc/fvtt/projects/slow-insert`，本目录 `module` 保存可安装模块内容；开发工具和测试位于项目根目录，不进入发行包。
 
-在项目根目录运行 `npm test`、`npm run check`、`npm run package`。打包会自动生成名为 `slow-insert` 的 ZIP 顶层目录。无运行时第三方依赖。
+在项目根目录运行 `npm test`、`npm run check`、`npm run package`。打包会自动生成名为 `slow-insert` 的 ZIP 顶层目录，无需额外安装运行时 npm 依赖。
 
 浏览器测试使用原生侧栏宿主夹具，运行方式与模拟边界见[项目 README 的开发命令](../README.md#开发命令)。
 

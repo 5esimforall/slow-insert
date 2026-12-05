@@ -1,8 +1,12 @@
 // @ts-check
 
-import {apiVersion, catalog, sources, canonicalUuid} from '../../truesight/api-v1.mjs';
-if (apiVersion !== 1 || catalog.apiVersion !== 1) throw new Error('Incompatible Truesight API');
-export {catalog, sources, canonicalUuid};
+import {supportsTruesightApi} from './module-config.mjs';
+
+// Foundry reaches this adapter only through the compatible tab's panel import.
+// Offline tools load the same public entry without a Foundry lifecycle.
+const truesight = await import('../../truesight/api-v1.mjs');
+if (!supportsTruesightApi(truesight)) throw new Error('Incompatible Truesight API');
+export const {catalog, sources, canonicalUuid} = truesight;
 
 /**
  * @typedef {import('../../types/slow-insert.d.ts').BrowseCatalog} BrowseCatalog

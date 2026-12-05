@@ -3,8 +3,7 @@
 import { spellClasses } from "./reference.mjs";
 
 import { catalog } from "./catalog-api.mjs";
-import { FILTER_INDEX_FIELDS, ACTOR_FILTER_INDEX_FIELDS } from "./filters.mjs";
-import { SOURCE_INDEX_FIELDS } from "./source.mjs";
+import { SOURCE_INDEX_FIELDS, FILTER_INDEX_FIELDS, ACTOR_FILTER_INDEX_FIELDS } from "./module-config.mjs";
 
 /**
  * @typedef {import('../../types/slow-insert.d.ts').FilterConfig} FilterConfig

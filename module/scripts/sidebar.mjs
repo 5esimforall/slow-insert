@@ -1,6 +1,6 @@
 // @ts-check
 
-import { SlowInsertPanel } from "./panel.mjs";
+/** @typedef {import("./panel.mjs").SlowInsertPanel} SlowInsertPanel */
 
 export const SIDEBAR_TAB = "slowinsert";
 
@@ -12,14 +12,20 @@ export function registerSidebar() {
     /** @type {SlowInsertPanel | null} */
     panel = null;
 
-    async _renderHTML() { return null; }
+    async _renderHTML() {
+      // Foundry awaits rendering, not setup hooks. Only the registered tab
+      // loads the panel and its Truesight-backed catalog.
+      if (this.panel) return this.panel;
+      const { SlowInsertPanel } = await import("./panel.mjs");
+      return new SlowInsertPanel();
+    }
     /**
-     * @param {unknown} _result
+     * @param {SlowInsertPanel} panel
      * @param {HTMLElement} content
      */
-    _replaceHTML(_result, content) {
+    _replaceHTML(panel, content) {
       if (!this.panel) {
-        this.panel = new SlowInsertPanel();
+        this.panel = panel;
         this.panel.mount({ app: this, content });
       } else content.append(this.panel.root);
     }

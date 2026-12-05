@@ -242,9 +242,12 @@
   document.querySelector("#deny").onclick = () => { fixtureState.denied = !fixtureState.denied; settings.set("quick-insert.gmOnly", fixtureState.denied); };
   document.querySelector("#drop").ondragover = event => event.preventDefault();
   document.querySelector("#drop").ondrop = event => { event.preventDefault(); fixtureState.drop = JSON.parse(event.dataTransfer.getData("text/plain")); event.currentTarget.textContent = JSON.stringify(fixtureState.drop); };
-  await import("/truesight/scripts/main.mjs");
+  // Exercise a later Truesight init listener: its API is not on the module
+  // yet when Slow Insert first checks the dependency.
   await import("/module/scripts/main.mjs");
+  await import("/truesight/scripts/main.mjs");
   await Hooks.callAll("init");
+  await Hooks.callAll("i18nInit");
   await Hooks.callAll("setup");
   mountSidebarFixture();
   if (new URL(location.href).searchParams.has("rules")) {

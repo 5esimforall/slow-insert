@@ -5,7 +5,8 @@ import { QuickInsertIndex } from "./quick-insert-index.mjs";
 import { BrowseSession } from "./browse-session.mjs";
 import { ResultsView } from "./results-view.mjs";
 import { createGroupingLink } from "./grouping-link.mjs";
-import { preferenceSettingKey } from "./grouping-state.mjs";
+import { normalizeGrouping, preferenceSettingKey } from "./grouping-state.mjs";
+import { MODULE_ID } from "./module-config.mjs";
 import { createBrowseWindow, browseWindowPosition } from "./browse-window.mjs";
 import { normalizeSorting, effectiveSort } from "./sorting.mjs";
 import { SortControls } from "./sort-controls.mjs";
@@ -13,7 +14,7 @@ import { t } from "./i18n.mjs";
 import { documentDragData } from "./source.mjs";
 import { SCHEMES, activeFilters, normalizeFilters, setScheme } from "./filters.mjs";
 import { FilterControls, createFilterSwitch } from "./filter-controls.mjs";
-import { normalizeGrouping, reconcilePins } from "./grouping.mjs";
+import { reconcilePins } from "./grouping.mjs";
 import { initialHideRevised } from "./rules-visibility.mjs";
 
 /**
@@ -27,7 +28,7 @@ import { initialHideRevised } from "./rules-visibility.mjs";
  * @typedef {import('../../types/foundry.d.ts').SlowInsertApi} SlowInsertApi
  */
 
-export const MODULE_ID = "slow-insert";
+export { MODULE_ID };
 export const MODULE_VERSION = "0.6.27";
 
 /**

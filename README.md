@@ -26,7 +26,9 @@ npm run check
 npm run package
 ```
 
-开发与测试需要同级的 `truesight` 项目，其中 `module/` 是共享基座源码。测试加载器只映射基座公开的 `api-v1.mjs`，不会复制聚类算法。浏览器预览服务器也挂载该目录；生产代码按 Foundry 的模块目录布局导入公共入口。
+在 Foundry 世界中使用 Slow Insert 需要启用 Quick Insert ≥ 3.7.8 和 Truesight ≥ 0.1.13（API v1）。启动时先检查 Truesight 的启用状态及其公开 API 与目录 API 的版本，再注册侧栏；首次渲染面板时才导入 Truesight 的公共入口。依赖异常时的提示与处理见[环境与安装](module/README.md#环境与安装)。
+
+开发与完整测试需要同级的 `truesight` 项目，其中 `module/` 是共享基座源码。测试加载器只映射基座公开的 `api-v1.mjs`，不会复制聚类算法。浏览器预览服务器也挂载该目录；生产代码按 Foundry 的模块目录布局导入公共入口。单独运行 `node --test tests/startup.test.mjs` 可在不挂载 Truesight 文件的情况下检查依赖提示与注册行为。
 
 `npm run package` 只打包模块源码，输出到项目内的发行目录。ZIP 顶层目录始终为 `slow-insert`，不会包含测试、工具或 Git 历史，也不会自动部署到 Foundry。
 
@@ -37,7 +39,7 @@ cd /Users/arctic/Arc/fvtt/projects/slow-insert
 npm run preview
 ```
 
-打开 [英文预览](http://127.0.0.1:4178/tests/fixture.html) 或 [中文预览](http://127.0.0.1:4178/tests/fixture.html?lang=cn)。夹具执行实际 `init → setup → ready` 入口，由生产 `registerSidebar()` 注册侧栏，再使用 `tests/sidebar-fixture.mjs` 提供最小 Foundry v13 宿主契约。宿主模拟标签切换、展开／收起、重渲染和原生弹出窗口，不直接实例化搜索面板。
+打开 [英文预览](http://127.0.0.1:4178/tests/fixture.html) 或 [中文预览](http://127.0.0.1:4178/tests/fixture.html?lang=cn)。夹具执行实际 `init → i18nInit → setup → ready` 入口，由生产 `registerSidebar()` 注册侧栏，再使用 `tests/sidebar-fixture.mjs` 提供最小 Foundry v13 宿主契约。宿主模拟标签切换、展开／收起、重渲染和原生弹出窗口，不直接实例化搜索面板。
 
 预览默认使用浅色主题，URL 加 `theme=dark` 可检查深色主题。共享主题检查覆盖两个模块的四种全局／窗口明暗组合，验证窗口、原生菜单和主按钮配色、尺寸稳定及样式隔离；原生弹出菜单与鼠标悬停的实际外观仍需交互检查。
 

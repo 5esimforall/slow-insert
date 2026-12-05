@@ -1,19 +1,36 @@
 // @ts-check
 
-import { preferenceSettingKey } from "./grouping-state.mjs";
+import { normalizeGrouping, preferenceSettingKey } from "./grouping-state.mjs";
 import { registerSidebar, SIDEBAR_TAB } from "./sidebar.mjs";
 import { t } from "./i18n.mjs";
-import { MODULE_ID } from "./panel.mjs";
-import { SOURCE_INDEX_FIELDS } from "./source.mjs";
-import { FILTER_INDEX_FIELDS, ACTOR_FILTER_INDEX_FIELDS } from "./filters.mjs";
-import { normalizeGrouping } from "./grouping.mjs";
-
+import { MODULE_ID, SOURCE_INDEX_FIELDS, FILTER_INDEX_FIELDS, ACTOR_FILTER_INDEX_FIELDS, supportsTruesightApi } from "./module-config.mjs";
 import { registerRulesDisplay } from "./rules-visibility.mjs";
 
 /** @type {import("./panel.mjs").SlowInsertPanel | null | undefined} */
 let panel;
 
 Hooks.once("init", () => {
+  const truesight = game.modules?.get("truesight");
+  if (!truesight) return warnAtReady("Missing");
+  if (!truesight.active) return warnAtReady("Inactive");
+
+  const start = () => {
+    if (!supportsTruesightApi(truesight.api)) return warnAtReady("Incompatible");
+    registerSlowInsert();
+  };
+  // Truesight publishes its API in init. If its listener runs after ours,
+  // i18nInit is the next lifecycle event, still before pack and UI setup.
+  if (truesight.api) start();
+  else Hooks.once("i18nInit", start);
+});
+
+/** @param {"Missing" | "Inactive" | "Incompatible"} reason */
+function warnAtReady(reason) {
+  // At ready both the translated strings and the user's role are available.
+  Hooks.once("ready", () => ui.notifications?.warn(t(`Truesight.${reason}.${game.user?.isGM ? "GM" : "Player"}`)));
+}
+
+function registerSlowInsert() {
   registerRulesDisplay(game, MODULE_ID);
   // Register before Quick Insert requests pack indexes. No full-pack loads.
   if (game.system?.id === "dnd5e") {
@@ -47,13 +64,13 @@ Hooks.once("init", () => {
     },
     precedence: CONST.KEYBINDING_PRECEDENCE.NORMAL
   });
-});
+  Hooks.once("setup", () => {
+    if (game.modules?.get("quick-insert")?.active) registerSidebar();
+  });
+  Hooks.once("ready", onReady);
+}
 
-Hooks.once("setup", () => {
-  if (game.modules?.get("quick-insert")?.active) registerSidebar();
-});
-
-Hooks.once("ready", async () => {
+async function onReady() {
   if (!game.modules?.get("quick-insert")?.active || typeof QuickInsert === "undefined" || !QuickInsert?.search) {
     ui.notifications?.warn(t("DependencyWarning"));
     return;
@@ -72,4 +89,4 @@ Hooks.once("ready", async () => {
     registerPublications: (providerId, records) => activePanel.registerPublications(providerId, records),
     unregisterPublications: providerId => activePanel.unregisterPublications(providerId)
   }));
-});
+}
