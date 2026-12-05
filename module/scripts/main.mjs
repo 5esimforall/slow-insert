@@ -3,7 +3,7 @@
 import { normalizeGrouping, preferenceSettingKey } from "./grouping-state.mjs";
 import { registerSidebar, SIDEBAR_TAB } from "./sidebar.mjs";
 import { t } from "./i18n.mjs";
-import { MODULE_ID, SOURCE_INDEX_FIELDS, FILTER_INDEX_FIELDS, ACTOR_FILTER_INDEX_FIELDS, supportsTruesightApi } from "./module-config.mjs";
+import { MODULE_ID, SOURCE_INDEX_FIELDS, FILTER_INDEX_FIELDS, ACTOR_FILTER_INDEX_FIELDS, addIndexFields, supportsTruesightApi } from "./module-config.mjs";
 import { registerRulesDisplay } from "./rules-visibility.mjs";
 
 /** @type {import("./panel.mjs").SlowInsertPanel | null | undefined} */
@@ -34,10 +34,8 @@ function registerSlowInsert() {
   registerRulesDisplay(game, MODULE_ID);
   // Register before Quick Insert requests pack indexes. No full-pack loads.
   if (game.system?.id === "dnd5e") {
-    const fields = CONFIG.Item.compendiumIndexFields;
-    for (const field of [...SOURCE_INDEX_FIELDS, ...FILTER_INDEX_FIELDS]) if (!fields.includes(field)) fields.push(field);
-    const actorFields = CONFIG.Actor.compendiumIndexFields;
-    for (const field of [...SOURCE_INDEX_FIELDS, ...ACTOR_FILTER_INDEX_FIELDS]) if (!actorFields.includes(field)) actorFields.push(field);
+    addIndexFields(CONFIG.Item.compendiumIndexFields, [...SOURCE_INDEX_FIELDS, ...FILTER_INDEX_FIELDS]);
+    addIndexFields(CONFIG.Actor.compendiumIndexFields, [...SOURCE_INDEX_FIELDS, ...ACTOR_FILTER_INDEX_FIELDS]);
   }
   if (game.settings) {
     game.settings.register(MODULE_ID, preferenceSettingKey(game.world, game.user?.id ?? game.userId), { scope: "client", config: false, type: Object, default: normalizeGrouping() });

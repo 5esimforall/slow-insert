@@ -104,3 +104,18 @@ for (const publishesLater of [false, true]) {
     assert.deepEqual(host.warnings, []);
   });
 }
+
+test("index fields skip paths an earlier registration covers and keep the rest", async t => {
+  const host = await loadClient(t, { active: true, api: compatible });
+  CONFIG.Item.compendiumIndexFields.push("system.source", "system.type", "system.level");
+  CONFIG.Actor.compendiumIndexFields.push("system.source.book");
+  host.fire("init");
+  const item = CONFIG.Item.compendiumIndexFields, actor = CONFIG.Actor.compendiumIndexFields;
+  for (const fields of [item, actor]) assert.deepEqual(fields.filter(field => fields.some(other => field.startsWith(`${other}.`))), []);
+  assert.deepEqual(item.slice(0, 3), ["system.source", "system.type", "system.level"]);
+  assert.equal(item.filter(field => field === "system.level").length, 1);
+  assert.ok(item.includes("system.attunement"));
+  assert.deepEqual(actor.filter(field => field.startsWith("system.source.")),
+    ["system.source.book", "system.source.rules", "system.source.custom", "system.source.page"]);
+  assert.ok(actor.includes("system.details.cr"));
+});

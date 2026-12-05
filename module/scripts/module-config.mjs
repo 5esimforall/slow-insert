@@ -19,3 +19,17 @@ export const FILTER_INDEX_FIELDS = Object.freeze([
 export const ACTOR_FILTER_INDEX_FIELDS = Object.freeze([
   "system.details.cr", "system.details.type.value", "system.traits.size", "system.resources.legact.max"
 ]);
+
+/**
+ * Register compendium index fields. Foundry builds an index projection with `setProperty(projection, field, 1)`
+ * over the configured fields followed by each caller's own, so a path after its ancestor (`system.source`, then
+ * `system.source.book`) fails that index request. The fields above therefore name leaves, and a field an earlier
+ * registration already covers is skipped.
+ * @param {string[]} indexFields A `CONFIG[documentName].compendiumIndexFields` array, extended in place.
+ * @param {Iterable<string>} fields Leaf paths.
+ */
+export function addIndexFields(indexFields, fields) {
+  for (const field of fields) {
+    if (!indexFields.some(listed => field === listed || field.startsWith(`${listed}.`))) indexFields.push(field);
+  }
+}
