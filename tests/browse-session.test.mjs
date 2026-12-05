@@ -112,23 +112,21 @@ test('pinning a translated member changes only its own group representative, not
   assert.deepEqual(copies.groups.map(g => g.representative.result.item), [english.item, original.item, standalone.item, translated.item]);
 });
 
-test('session sorts the complete result set before batching and preserves or resets page size explicitly', () => {
+test('session sorts the complete result set before serving display batches', () => {
   const rows = Array.from({ length: 245 }, (_, n) => spell(String(n), { name: `Spell ${244 - n}`,
     system: { identifier: `spell-${n}`, level: n % 10 } }));
   const f = fixture(rows);
   f.options.sorting.profiles.spells = { mode: 'manual', keys: [{ field: 'level', direction: 'desc' }], nameOrder: 'local' };
   let page = f.session.search(f.options);
   assert.equal(page.groups.length, 245);
-  assert.equal(page.shown, 100);
   assert.equal(page.groups[0].representative.result.item.system.level, 9);
   assert.equal(page.groups.at(-1).representative.result.item.system.level, 0);
-  assert.equal(f.session.nextPage({ visible: true, query: '', scheme: 'spells' }).groups.length, 100);
-  page = f.session.search({ ...f.options, preservePage: true });
-  assert.equal(page.shown, 200);
-  page = f.session.search(f.options);
-  assert.equal(page.shown, 100);
+  const tail = f.session.displayBatch(200, 100);
+  assert.deepEqual(tail.items.map(g => g.key), page.groups.slice(200).map(g => g.key));
+  assert.equal(tail.total, 245);
   f.session.clear();
   assert.equal(f.session.page, null);
+  assert.deepEqual(f.session.displayBatch(0, 100), { items: [], total: 0 });
   assert.ok(f.session.catalog);
 });
 
@@ -144,7 +142,7 @@ test('alias completion and all-copies presentation keep the same eligible member
   assert.deepEqual(copies.groups.map(g => g.representative.uuid).sort(), members);
   const empty = f.session.search({ ...f.options, filters: setGroup(f.options.filters, 'level', []) });
   assert.equal(empty.groups.length, 0);
-  assert.equal(empty.shown, 0);
+  assert.deepEqual(f.session.displayBatch(0, 100), { items: [], total: 0 });
   assert.equal(empty.rawCount, 0);
 });
 
@@ -165,18 +163,15 @@ test('diagnostic disclosure partitions after filtering and sorting without losin
   assert.deepEqual(keys(page.groups), keys(expectedRegular));
   assert.deepEqual(keys(page.diagnosticGroups), keys(expectedDiagnostic));
   assert.equal(page.rawCount, baseline.rawCount);
-  assert.equal(page.shown, 100);
-  assert.equal(page.diagnosticPageSize, 100);
   assert.equal(page.diagnosticsExpanded, false);
-  const next = { visible: true, query: '', scheme: 'spells' };
-  assert.equal(f.session.nextPage(next).groups.length, 51);
-  assert.equal(f.session.nextPage(next), null, 'collapsed rows must not be loaded by scrolling');
-  page = f.session.search({ ...f.options, collapseDiagnostics: true, diagnosticsExpanded: true, preservePage: true });
-  assert.equal(page.shown, 151);
-  const diagnosticPage = f.session.nextPage(next);
-  assert.equal(diagnosticPage.diagnostic, true);
-  assert.deepEqual(keys(diagnosticPage.groups), keys(expectedDiagnostic.slice(100)));
-  assert.equal(f.session.nextPage(next), null);
+  assert.equal(f.session.displayBatch(0, 1000).total, 151, 'collapsed rows stay outside the scrolled sequence');
+  assert.deepEqual(keys(f.session.displayBatch(100, 100).items), keys(expectedRegular.slice(100)));
+  page = f.session.search({ ...f.options, collapseDiagnostics: true, diagnosticsExpanded: true });
+  const crossing = f.session.displayBatch(100, 100);
+  assert.equal(crossing.total, 302);
+  assert.deepEqual(keys(crossing.items), keys([...expectedRegular.slice(100), ...expectedDiagnostic.slice(0, 49)]),
+    'expanded diagnostics continue the sequence after the last regular group');
+  assert.deepEqual(keys(f.session.displayBatch(200, 200).items), keys(expectedDiagnostic.slice(49)));
   page = f.session.search({ ...f.options, collapseDiagnostics: true, query: 'Diagnostic' });
   assert.equal(page.groups.length, 0);
   assert.equal(page.diagnosticGroups.length, 151);

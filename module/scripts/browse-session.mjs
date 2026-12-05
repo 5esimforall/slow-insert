@@ -21,8 +21,6 @@ import { sortGroups } from "./sorting.mjs";
  * @typedef {import('../../types/slow-insert.d.ts').SortingState} SortingState
  */
 
-const LIMIT = 100;
-
 /** Derived browsing state. No controls, DOM, settings writes or document loads. */
 export class BrowseSession {
   /**
@@ -70,14 +68,11 @@ export class BrowseSession {
    *   sorting: SortingState,
    *   grouping: GroupingPreferences,
    *   collapseDiagnostics?: boolean,
-   *   diagnosticsExpanded?: boolean,
-   *   preservePage?: boolean
+   *   diagnosticsExpanded?: boolean
    * }} options
    * @returns {BrowsePageState}
    */
-  search({ query, filters, sorting, grouping, collapseDiagnostics = false, diagnosticsExpanded = false, preservePage = false }) {
-    const previousCount = preservePage ? (this.page?.shown ?? 0) : 0;
-    const previousDiagnosticPageSize = preservePage ? (this.page?.diagnosticPageSize ?? 0) : 0;
+  search({ query, filters, sorting, grouping, collapseDiagnostics = false, diagnosticsExpanded = false }) {
     const catalog = this.ensureCatalog();
     const { environment } = catalog;
     const hits = this.index.search(query, isSupportedResult);
@@ -112,26 +107,24 @@ export class BrowseSession {
       (collapseDiagnostics && group.members.some(entry => entry.warning) ? diagnosticGroups : regularGroups).push(group);
     }
     this.page = { groups: regularGroups, diagnosticGroups, diagnosticsExpanded, environment, rawCount,
-      shown: Math.min(regularGroups.length, previousCount || LIMIT),
-      diagnosticPageSize: Math.min(diagnosticGroups.length, previousDiagnosticPageSize || LIMIT),
       query, scheme: filters.scheme, facetCounts, revisedExcluded: filters.hideRevised ? revisedExcluded : null };
     return this.page;
   }
 
   /**
-   * @param {{ visible: boolean, query: string, scheme: FilterScheme }} options
-   * @returns {{ groups: GroupedResultSet[], diagnostic: boolean, environment: PreparedSlowInsertEnvironment } | null}
+   * One batch of the displayed sequence: every regular group, then the diagnostic groups while they are expanded.
+   * Collapsed diagnostic groups stay outside the sequence, so scrolling never loads them.
+   * @param {number} start
+   * @param {number} count
+   * @returns {{ items: GroupedResultSet[], total: number }}
    */
-  nextPage({ visible, query, scheme }) {
+  displayBatch(start, count) {
     const page = this.page;
-    if (!visible || !page || query.trim() !== page.query || scheme !== page.scheme) return null;
-    const diagnostic = page.shown >= page.groups.length;
-    if (diagnostic && (!page.diagnosticsExpanded || page.diagnosticPageSize >= page.diagnosticGroups.length)) return null;
-    const source = diagnostic ? page.diagnosticGroups : page.groups;
-    const countKey = diagnostic ? "diagnosticPageSize" : "shown";
-    const end = Math.min(page[countKey] + LIMIT, source.length);
-    const groups = source.slice(page[countKey], end);
-    page[countKey] = end;
-    return { groups, diagnostic, environment: page.environment };
+    if (!page) return { items: [], total: 0 };
+    const regular = page.groups, diagnostic = page.diagnosticsExpanded ? page.diagnosticGroups : [];
+    const end = Math.min(start + count, regular.length + diagnostic.length);
+    const items = [...regular.slice(start, Math.min(end, regular.length)),
+      ...diagnostic.slice(Math.max(0, start - regular.length), Math.max(0, end - regular.length))];
+    return { items, total: regular.length + diagnostic.length };
   }
 }

@@ -228,8 +228,6 @@ export interface BrowsePageState {
   diagnosticsExpanded: boolean;
   environment: PreparedSlowInsertEnvironment;
   rawCount: number;
-  shown: number;
-  diagnosticPageSize: number;
   query: string;
   scheme: FilterScheme;
 }

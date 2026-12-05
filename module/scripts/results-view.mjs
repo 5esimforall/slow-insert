@@ -150,11 +150,7 @@ export class ResultsView {
       }
       fragment.append(wrapper);
     }
-    if (target === this.list && this.diagnosticSection) {
-      // Regular pages remain above the diagnostic section even when it is open.
-      this.list.insertBefore(fragment, this.diagnosticSection);
-      this.syncRowOrder();
-    } else target.append(fragment);
+    target.append(fragment);
   }
 
   /**
@@ -193,19 +189,6 @@ export class ResultsView {
   /** @param {readonly GroupedResultSet[]} groups */
   appendDiagnostics(groups) {
     if (this.diagnosticBody && this.context) this.render(groups, this.context, true, this.diagnosticBody);
-  }
-
-  syncRowOrder() {
-    const selectedRow = this.rowElements[this.selected];
-    const byRow = new Map(this.rowElements.map((row, index) => [row, this.results[index]]));
-    this.rowElements = /** @type {HTMLElement[]} */ ([...this.list.querySelectorAll(".si-result")]);
-    this.results = this.rowElements.map((row, index) => {
-      row.dataset.index = String(index);
-      row.id = `${this.idPrefix}-result-${index}`;
-      return /** @type {RenderedSearchResult} */ (byRow.get(row));
-    });
-    this.selected = this.rowElements.indexOf(selectedRow);
-    this.select(this.selected, false);
   }
 
   /**

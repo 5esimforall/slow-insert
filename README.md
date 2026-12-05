@@ -82,13 +82,13 @@ node --import ./tools/register-dependencies.mjs tools/analyze-dedup-audit.mjs ou
 | --- | --- |
 | `panel.mjs` | 装配控件与宿主，协调刷新、客户端偏好、打开和拖放 |
 | `quick-insert-index.mjs` | 适配 Foundry／Quick Insert，管理索引钩子、启动、超时、恢复与清理 |
-| `browse-session.mjs` | 管理派生目录缓存和分页，按查询与已确认的同组名称收集成员，计算筛选、选项数量及整体排序 |
+| `browse-session.mjs` | 管理派生目录缓存和展示序列的分批读取，按查询与已确认的同组名称收集成员，计算筛选、选项数量及整体排序 |
 | `reference.mjs` | 将已确认书目、完整英文原名和条目类别对应到唯一速查表记录；提供分类资料，不参与归组 |
 | `results-view.mjs` | 渲染结果与成员，管理行映射、选中和展开状态；接收明确的渲染上下文 |
 
-索引完成以 Quick Insert 完成事件为准；文档更新在其索引钩子结束后合并刷新。查询先筛选成员，再选择组代表、整体排序；开启诊断折叠时按已筛选成员的诊断状态分区，两部分分别分批渲染。结果视图不重选代表，打开和拖放使用视图所记录的原条目。归组控件通过 Truesight 公共 API 打开管理窗口并定位成员所在的完整归组，不访问面板内部审核状态。
+索引完成以 Quick Insert 完成事件为准；文档更新在其索引钩子结束后合并刷新。查询先筛选成员，再选择组代表、整体排序；开启诊断折叠时按已筛选成员的诊断状态分区；常规结果在前、展开的诊断结果在后，组成同一序列，由共享的 `shared/scroll-feed.mjs` 随滚动分批渲染。结果视图不重选代表，打开和拖放使用视图所记录的原条目。归组控件通过 Truesight 公共 API 打开管理窗口并定位成员所在的完整归组，不访问面板内部审核状态。
 
-`tests/index-lifecycle.test.mjs`、`tests/browse-session.test.mjs` 和 `tests/results-view.test.mjs` 分别覆盖这些边界；分页与宿主行为仍由对应测试覆盖。界面验证继续使用上文浏览器夹具，并与实机观察分开记录。
+`tests/index-lifecycle.test.mjs`、`tests/browse-session.test.mjs` 和 `tests/results-view.test.mjs` 分别覆盖这些边界；`tests/result-feed.test.mjs` 覆盖连续加载与诊断区衔接，宿主行为由对应测试覆盖。界面验证继续使用上文浏览器夹具，并与实机观察分开记录。
 
 ## 共享目录接入
 

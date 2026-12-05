@@ -42,9 +42,13 @@ export async function runDiagnosticsBrowserChecks() {
     check(panel.session.page.groups.length === 245 && panel.session.page.diagnosticGroups.length === 245
       && panel.view.results.length === 100 && !panel.list.querySelector('.si-warning'),
       'collapsed diagnostics never enter selection or drag mappings');
-    check(panel.view.diagnosticToggle.textContent === t('Diagnostics.Expand', { count: 245 }) && panel.view.diagnosticToggle.getAttribute('aria-expanded') === 'false'
-      && panel.status.textContent.includes('490') && panel.status.textContent.includes('245'),
-      'disclosure and status count all matches, not only the current page');
+    check(!panel.view.diagnosticToggle && panel.status.textContent.includes('490') && panel.status.textContent.includes('245'),
+      'the disclosure waits after the regular results while the status counts all matches');
+    await panel.resultFeed.ensureLoaded(244);
+    check(panel.view.results.length === 245 && panel.list.lastElementChild === panel.view.diagnosticSection
+      && panel.view.diagnosticToggle.textContent === t('Diagnostics.Expand', { count: 245 })
+      && panel.view.diagnosticToggle.getAttribute('aria-expanded') === 'false',
+      'loading through the regular results reaches a disclosure that counts every diagnostic match');
     const toggle = panel.view.diagnosticToggle, bounds = toggle.getBoundingClientRect(), parent = toggle.parentElement.getBoundingClientRect();
     check(Math.abs((bounds.left + bounds.right) - (parent.left + parent.right)) < 2
       && getComputedStyle(toggle).fontSize === '11px' && getComputedStyle(toggle).backgroundColor === 'rgba(0, 0, 0, 0)'
@@ -59,9 +63,9 @@ export async function runDiagnosticsBrowserChecks() {
     };
     checkChevronCenter();
     panel.view.diagnosticToggle.click();
-    check(panel.view.results.length === 200 && document.activeElement === panel.view.diagnosticToggle
-      && panel.view.diagnosticBody.querySelectorAll('.si-warning').length === 100,
-      'expansion renders a bounded diagnostic page and restores disclosure focus');
+    check(panel.view.results.length === 300 && document.activeElement === panel.view.diagnosticToggle
+      && panel.view.diagnosticBody.querySelectorAll('.si-warning').length === 55,
+      'expansion keeps the loaded rows, continues the batch into diagnostics and restores disclosure focus');
     const focusStyle = getComputedStyle(panel.view.diagnosticToggle);
     check(focusStyle.outlineStyle === 'none' && focusStyle.boxShadow === 'none'
       && parseFloat(focusStyle.borderTopWidth) === 0 && focusStyle.backgroundColor === 'rgba(0, 0, 0, 0)'
@@ -71,10 +75,10 @@ export async function runDiagnosticsBrowserChecks() {
     const diagnosticRow = panel.view.diagnosticBody.querySelector('.si-result');
     const selectedItem = panel.view.results[Number(diagnosticRow.dataset.index)].item;
     panel.view.select(Number(diagnosticRow.dataset.index), false);
-    panel.loadMore();
-    check(diagnosticRow.isConnected && panel.view.results[panel.view.selected].item === selectedItem
+    await panel.resultFeed.ensureLoaded(panel.resultFeed.loadedCount);
+    check(diagnosticRow.isConnected && panel.view.results.length === 400 && panel.view.results[panel.view.selected].item === selectedItem
       && panel.input.getAttribute('aria-activedescendant') === diagnosticRow.id,
-      'appending regular results ahead of diagnostics preserves selected document identity');
+      'appending diagnostic results preserves selected document identity');
     const assertMapping = () => {
       const domRows = [...panel.list.querySelectorAll('.si-result')];
       check(domRows.every((row, index) => Number(row.dataset.index) === index && row.dataset.uuid === panel.view.results[index].item.uuid)
@@ -82,22 +86,23 @@ export async function runDiagnosticsBrowserChecks() {
     };
     assertMapping();
     panel.input.focus(); key(panel.input, 'Enter');
-    check(opened.at(-1) === selectedItem.uuid, 'keyboard opens the selected original diagnostic entry after pagination');
+    check(opened.at(-1) === selectedItem.uuid, 'keyboard opens the selected original diagnostic entry after loading more');
     const transfer = new DataTransfer();
     diagnosticRow.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: transfer }));
     check(JSON.parse(transfer.getData('text/plain')).uuid === selectedItem.uuid, 'diagnostic drag preserves the original UUID');
-    panel.loadMore(); panel.loadMore(); panel.loadMore();
+    await panel.resultFeed.ensureLoaded(489);
     check(panel.view.results.length === 490 && panel.list.lastElementChild === panel.view.diagnosticSection,
-      'both sections paginate to completion without losing results or moving the disclosure above regular rows');
+      'both sections load to completion without losing results or moving the disclosure above regular rows');
     assertMapping();
     panel.view.diagnosticToggle.click();
     check(panel.view.results.length === 245 && panel.view.diagnosticBody.children.length === 0
       && panel.view.results.every(result => !result.item.name.startsWith('Diagnostic')),
       'collapsing removes all diagnostic row mappings rather than leaving keyboard-selectable hidden rows');
     panel.view.diagnosticToggle.click();
-    check(panel.view.results.length === 490, 're-expansion retains the loaded diagnostic page size');
+    check(panel.view.results.length === 300 && panel.list.lastElementChild === panel.view.diagnosticSection,
+      're-expansion continues the loaded rows into the first diagnostic batch');
     panel.deactivateSidebar(); panel.activateSidebar();
-    check(panel.diagnosticsExpanded && panel.view.results.length === 490, 'tab return retains diagnostic expansion and loaded pages');
+    check(panel.diagnosticsExpanded && panel.view.results.length === 300, 'tab return retains diagnostic expansion and loaded rows');
     panel.input.value = 'Diagnostic'; panel.refresh();
     check(panel.view.results.length === 0 && panel.session.page.diagnosticGroups.length === 245
       && panel.view.diagnosticToggle.isConnected && panel.view.diagnosticToggle.getAttribute('aria-expanded') === 'false',
@@ -113,11 +118,12 @@ export async function runDiagnosticsBrowserChecks() {
       && !panel.list.querySelector('.si-diagnostics'), 'switching on restores inline ordering');
     await game.settings.set('slow-insert', 'collapseDiagnostics', true);
     game.user.isGM = false; panel.refresh();
+    await panel.resultFeed.ensureLoaded(244);
     check(getComputedStyle(control.root).display !== 'none' && panel.list.querySelector('.si-diagnostics')
       && panel.session.page.diagnosticGroups.length === 245 && !panel.list.querySelector('.si-warning'),
       'players can use the same diagnostic disclosure without seeing analysis text');
     panel.view.diagnosticToggle.click();
-    check(panel.view.diagnosticBody.querySelectorAll('.si-result').length === 100
+    check(panel.view.diagnosticBody.querySelectorAll('.si-result').length === 55
       && panel.view.diagnosticBody.querySelector('.si-warning'), 'players also see missing resource evidence');
     const popout = await ui.slowinsert.renderPopout();
     check(popout.panel.collapseDiagnostics && !popout.panel.diagnosticsControl.input.checked,

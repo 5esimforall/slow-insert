@@ -44,9 +44,9 @@ test('native activation preserves loaded results when query and index are unchan
   const previous=globalThis.QuickInsert;const index={};let refreshes=0;
   globalThis.QuickInsert={hasIndex:true,searchLib:{index}};
   try {
-    const panel={index:{identity:index,scheduleInitialIndex:()=>{}},allowed:()=>true,root:{hidden:true},session:{page:{shown:200},catalog:{index}},renderedQuery:'fire',input:{value:'fire'},refresh:()=>refreshes++};
+    const panel={index:{identity:index,scheduleInitialIndex:()=>{}},allowed:()=>true,root:{hidden:true},session:{page:{query:'fire'},catalog:{index}},renderedQuery:'fire',input:{value:'fire'},refresh:()=>refreshes++};
     SlowInsertPanel.prototype.activateSidebar.call(panel);
-    assert.equal(refreshes,0);assert.equal(panel.session.page.shown,200);assert.equal(panel.visible,true);
+    const page=panel.session.page;assert.equal(refreshes,0);assert.equal(panel.session.page,page);assert.equal(panel.visible,true);
     panel.input.value='ice';SlowInsertPanel.prototype.activateSidebar.call(panel);assert.equal(refreshes,1);
   } finally {globalThis.QuickInsert=previous;}
 });
@@ -72,7 +72,7 @@ test('native open, toggle and close delegate geometry and focus to the host', t 
 });
 
 test('tab deactivation saves query without discarding loaded state; popouts stay visible', async () => {
-  const saved = [], page = { shown: 200 };
+  const saved = [], page = { query: 'fire' };
   const panel = { sidebarHost: { app: { isPopout: false } }, visible: true,
     input: { value: 'fire' }, session: { page }, save: async (...args) => saved.push(args) };
   SlowInsertPanel.prototype.deactivateSidebar.call(panel);

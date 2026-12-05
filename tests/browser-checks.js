@@ -64,15 +64,15 @@ export async function runBrowserChecks() {
   document.querySelector('[role=tab][data-tab=chat]').click();
   check(!panel.visible && game.settings.get('slow-insert', 'query') === 'bulk', 'tab deactivation saves the query');
   document.querySelector('[role=tab][data-tab=slowinsert]').click();
-  check(panel.session.page.shown === 121 && panel.view.selected === selectedIndex && panel.list.scrollTop === scrollTop,
-    'tab reactivation preserves pagination, selection and scroll');
+  check(panel.resultFeed.loadedCount === 121 && panel.view.selected === selectedIndex && panel.list.scrollTop === scrollTop,
+    'tab reactivation preserves loaded rows, selection and scroll');
   await tab.render({ force: true });
   check(tab.panel === panel && firstRow.isConnected && tab.content.querySelectorAll('#slow-insert-panel').length === 1,
     'host rerender reuses exactly one panel');
   game.modules.get('slow-insert').api.close();
   check(!ui.sidebar.expanded && !panel.destroyed, 'API close collapses native sidebar without destroying the panel');
   game.modules.get('slow-insert').api.open();
-  check(ui.sidebar.expanded && document.activeElement === panel.input && panel.session.page.shown === 121,
+  check(ui.sidebar.expanded && document.activeElement === panel.input && panel.resultFeed.loadedCount === 121,
     'API open restores the sidebar and focuses search without resetting results');
   fixtureState.keybind.onDown();
   await until(() => !panel.swappingLayout && panel.searchInWindow, 'shortcut swaps to floating search');
@@ -93,7 +93,7 @@ export async function runBrowserChecks() {
     filter.focus();
     filter.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', code: 'KeyF', ...modifiers, bubbles: true, cancelable: true }));
     await until(() => !panel.swappingLayout && !panel.searchInWindow, 'shortcut in focused filters');
-    check(document.activeElement === panel.input && panel.session.page.shown === 121, 'focused filters swap back without discarding loaded results');
+    check(document.activeElement === panel.input && panel.resultFeed.loadedCount === 121, 'focused filters swap back without discarding loaded results');
     await panel.browseWindow.close();
   }
   const bindings = fixtureState.keybind.editable;
@@ -169,7 +169,7 @@ export async function runLayoutBrowserChecks() {
   change(panel.filterControls.scheme, 'items');
   panel.filterControls.reset.click();
   await query(panel, 'bulk', 100);
-  panel.loadMore(); panel.list.scrollTop = 160;
+  await panel.resultFeed.ensureLoaded(120); panel.list.scrollTop = 160;
   const first = panel.list.firstElementChild, page = panel.session.page;
   const selection = panel.view.selected, filters = panel.filters, sorting = panel.sorting;
   const scroll = panel.list.scrollTop;
@@ -190,9 +190,9 @@ export async function runLayoutBrowserChecks() {
     'scheme position and size and layout-button alignment stay fixed in both hosts when swapping');
   check(panel.root.contains(panel.browseContent) && panel.browseWindow.element.contains(panel.searchContent)
     && !panel.root.contains(panel.searchContent), 'swap completely exchanges search and filters between hosts');
-  check(panel.list.firstElementChild === first && panel.session.page === page && page.shown === 121
+  check(panel.list.firstElementChild === first && panel.session.page === page && panel.resultFeed.loadedCount === 121
     && panel.view.selected === selection && panel.filters === filters && panel.sorting === sorting
-    && panel.list.scrollTop === scroll, 'swap preserves live results, pagination, selection, scroll, filters and sorting');
+    && panel.list.scrollTop === scroll, 'swap preserves live results, loaded rows, selection, scroll, filters and sorting');
   check(document.activeElement === panel.input && panel.searchSwapButton.getAttribute('aria-pressed') === 'true'
     && !panel.browseButton.hasAttribute('aria-haspopup'), 'swapped search keeps focus and controls describe their new targets');
   check(game.settings.get('slow-insert', 'searchInWindow') === true, 'layout preference is saved');
@@ -210,8 +210,10 @@ export async function runLayoutBrowserChecks() {
   const payload = new DataTransfer(), selected = panel.view.results[panel.view.selected].item;
   panel.list.querySelector('[aria-selected=true]').dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: payload }));
   check(JSON.parse(payload.getData('text/plain')).uuid === selected.uuid, 'floating search drags the displayed original item');
-  await query(panel, 'bulk', 100); panel.loadMore();
-  check(panel.session.page.shown === 121 && !panel.visible, 'floating search paginates while sidebar is inactive');
+  await query(panel, 'bulk', 100);
+  panel.list.scrollTop = panel.list.scrollHeight;
+  panel.list.dispatchEvent(new Event('scroll'));
+  check(panel.resultFeed.loadedCount === 121 && !panel.visible, 'floating search loads more on scroll while sidebar is inactive');
   panel.browseButton.click();
   check(tab.active && document.activeElement === panel.filterControls.scheme, 'filter button reveals and focuses sidebar controls');
   change(panel.filterControls.scheme, 'spells');

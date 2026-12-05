@@ -186,7 +186,7 @@
   "SLOWINSERT.Grouping.ExactHint": "Expand to choose a source",
   "SLOWINSERT.Grouping.FamilyHint": "Expand to choose a variant and compare sources and automation.",
   "SLOWINSERT.Grouping.DefaultSource": "Current source: {source}",
-  "SLOWINSERT.Grouping.Status": "Showing {count}/{total} groups · {raw} entries · {scheme}",
+  "SLOWINSERT.Grouping.Status": "{total} groups · {raw} entries · {scheme}",
   "SLOWINSERT.Grouping.Tag.automation": "Automation flags",
   "SLOWINSERT.Grouping.Tag.dependency": "Advancement dependency",
   "SLOWINSERT.Grouping.Tag.cold": "Cold archive",

@@ -16,6 +16,7 @@ import { SCHEMES, activeFilters, normalizeFilters, setScheme } from "./filters.m
 import { FilterControls, createFilterSwitch } from "./filter-controls.mjs";
 import { reconcilePins } from "./grouping.mjs";
 import { initialHideRevised } from "./rules-visibility.mjs";
+import { createScrollFeed } from "./shared/scroll-feed.mjs";
 
 /**
  * @typedef {import('../../types/slow-insert.d.ts').BrowsePosition} BrowsePosition
@@ -27,6 +28,9 @@ import { initialHideRevised } from "./rules-visibility.mjs";
  * @typedef {import('../../types/slow-insert.d.ts').SortingState} SortingState
  * @typedef {import('../../types/foundry.d.ts').SlowInsertApi} SlowInsertApi
  */
+
+/** Groups the result list loads per scroll batch. */
+const RESULT_BATCH_SIZE = 100;
 
 export { MODULE_ID };
 export const MODULE_VERSION = "0.6.28";
@@ -120,6 +124,8 @@ export class SlowInsertPanel {
     this.sortControls = /** @type {SortControls} */ (/** @type {unknown} */ (undefined));
     /** @type {ResultsView} */
     this.view = /** @type {ResultsView} */ (/** @type {unknown} */ (undefined));
+    /** Loads the displayed groups into the result list as it scrolls. @type {import('../../types/shared/bifrost.d.ts').ScrollFeed} */
+    this.resultFeed = /** @type {import('../../types/shared/bifrost.d.ts').ScrollFeed} */ (/** @type {unknown} */ (undefined));
     /** @type {HTMLInputElement} */
     this.groupToggle = /** @type {HTMLInputElement} */ (/** @type {unknown} */ (undefined));
     /** @type {HTMLSpanElement} */
@@ -254,6 +260,9 @@ export class SlowInsertPanel {
     this.list.setAttribute("role", "listbox");
     this.list.setAttribute("aria-label", t("Panel.ResultsLabel"));
     this.view = new ResultsView({ list: this.list, input: this.input, idPrefix: this.idPrefix });
+    this.resultFeed = createScrollFeed({ scroller: this.list, batchSize: RESULT_BATCH_SIZE,
+      load: (start, count) => this.session.displayBatch(start, count),
+      render: batch => this.renderResultBatch(batch) });
 
     this.filterControls.resultFocus = this.input;
     this.searchContent.append(header, searchRow, this.filterControls.resultActive, this.status, this.list);
@@ -280,9 +289,6 @@ export class SlowInsertPanel {
       if (action) { void this.onGroupAction(action); return; }
       const row = /** @type {HTMLElement | null} */ (target?.closest(".si-result"));
       if (row) void this.openItem(Number(row.dataset.index));
-    });
-    this.listen(this.list, "scroll", () => {
-      if (this.list.scrollHeight - this.list.scrollTop - this.list.clientHeight < 160) this.loadMore();
     });
     this.listen(this.list, "dragstart", (/** @type {DragEvent} */ event) => this.onDragStart(event));
     this.hooks.push(["truesightChanged", Hooks.on("truesightChanged", change => {
@@ -570,11 +576,16 @@ export class SlowInsertPanel {
   /** @type {SlowInsertApi["unregisterPublications"]} */
   unregisterPublications(providerId) { return catalog.unregisterPublications(providerId); }
 
-  /** @param {boolean} [preservePage] */
-  refresh(preservePage = false) {
-    const scrollTop = preservePage ? this.list.scrollTop : 0;
+  /**
+   * Search again and render the result list. `preserveLoaded` keeps the loaded rows and scroll offset when the
+   * same query is redisplayed (grouping, pins, diagnostics or index changes); a new query starts from the top.
+   * @param {boolean} [preserveLoaded]
+   */
+  refresh(preserveLoaded = false) {
+    const scrollTop = preserveLoaded ? this.list.scrollTop : 0;
+    const loadedCount = preserveLoaded ? this.resultFeed.loadedCount : 0;
     if (!this.visible && !this.browseWindow?.rendered) return;
-    if (!preservePage) this.diagnosticsExpanded = false;
+    if (!preserveLoaded) this.diagnosticsExpanded = false;
     this.diagnosticsControl.input.checked = !this.collapseDiagnostics;
     this.diagnosticsControl.state.textContent = t(this.collapseDiagnostics ? "Diagnostics.Collapsed" : "Diagnostics.Inline");
     this.updateBrowseSummary();
@@ -590,9 +601,9 @@ export class SlowInsertPanel {
     try {
       const page = this.session.search({ query, filters: this.filters, sorting: this.sorting,
         grouping: this.grouping, collapseDiagnostics: this.collapseDiagnostics,
-        diagnosticsExpanded: this.diagnosticsExpanded, preservePage });
+        diagnosticsExpanded: this.diagnosticsExpanded });
       this.filterControls.updateCounts(page.facetCounts);
-      this.renderResults(page.groups.slice(0, page.shown), page.environment);
+      void this.resultFeed.reset({ minCount: loadedCount });
       this.updateResultCount();
       this.list.scrollTop = scrollTop;
       this.input.setAttribute("aria-expanded", String(this.view.results.length > 0));
@@ -609,45 +620,39 @@ export class SlowInsertPanel {
     const diagnosticCount = page.diagnosticGroups.length;
     const total = page.groups.length + diagnosticCount;
     this.status.textContent = total ? t("Grouping.Status", {
-      count: page.shown + (page.diagnosticsExpanded ? page.diagnosticPageSize : 0), total,
-      raw: page.rawCount, scheme: t(SCHEMES[page.scheme].label)
+      total, raw: page.rawCount, scheme: t(SCHEMES[page.scheme].label)
     }) : t("Status.NoResults");
     if (page.revisedExcluded != null) this.status.textContent += ` · ${t("Rules.Excluded", { count: page.revisedExcluded })}`;
     if (diagnosticCount && !page.diagnosticsExpanded) this.status.textContent += ` · ${t("Diagnostics.HiddenCount", { count: diagnosticCount })}`;
   }
 
-  loadMore() {
-    const next = this.session.nextPage({ visible: this.searchVisible, query: this.input.value, scheme: this.filters.scheme });
-    if (!next) return;
-    if (next.diagnostic) this.view.appendDiagnostics(next.groups);
-    else this.renderResults(next.groups, next.environment, true);
-    this.updateResultCount();
-  }
-
   /**
-   * @param {readonly GroupedResultSet[]} groups
-   * @param {PreparedSlowInsertEnvironment} environment
-   * @param {boolean} [append]
+   * Render one feed batch of the displayed sequence. Regular groups come first; the diagnostic disclosure follows
+   * once every regular group is shown, and expanded diagnostic groups continue the same sequence inside it.
+   * @param {{ items: readonly GroupedResultSet[], start: number }} batch
    */
-  renderResults(groups, environment, append = false) {
-    this.view.render(groups, {
-      environment, pins: this.grouping.pins,
+  renderResultBatch({ items, start }) {
+    const page = this.session.page;
+    if (!page) return;
+    const regular = items.slice(0, Math.max(0, page.groups.length - start));
+    const diagnostic = items.slice(regular.length);
+    if (start === 0) this.view.render(regular, {
+      environment: page.environment, pins: this.grouping.pins,
       dataFor: item => this.session.catalog?.dataCache.get(item),
-      sortKeys: effectiveSort(this.sorting.profiles[this.filters.scheme], this.filters.scheme, this.input.value),
+      sortKeys: effectiveSort(this.sorting.profiles[page.scheme], page.scheme, page.query),
       typeLabels: { Item: CONFIG.Item?.typeLabels, Actor: CONFIG.Actor?.typeLabels }
-    }, append);
-    if (!append) {
-      const page = this.session.page;
-      if (!page) return;
-      this.view.renderDiagnostics(page.diagnosticGroups.slice(0, page.diagnosticPageSize), {
-        count: page.diagnosticGroups.length, expanded: page.diagnosticsExpanded,
-        onToggle: () => {
-          this.diagnosticsExpanded = !this.diagnosticsExpanded;
-          this.refresh(true);
-          this.view.diagnosticToggle?.focus();
-        }
-      });
-    }
+    });
+    else if (regular.length && this.view.context) this.view.render(regular, this.view.context, true);
+    if (start + items.length < page.groups.length) return;
+    if (this.view.diagnosticSection) { if (diagnostic.length) this.view.appendDiagnostics(diagnostic); return; }
+    this.view.renderDiagnostics(diagnostic, {
+      count: page.diagnosticGroups.length, expanded: page.diagnosticsExpanded,
+      onToggle: () => {
+        this.diagnosticsExpanded = !this.diagnosticsExpanded;
+        this.refresh(true);
+        this.view.diagnosticToggle?.focus();
+      }
+    });
   }
 
   /**
@@ -704,8 +709,11 @@ export class SlowInsertPanel {
         this.refresh();
       }
       if (!this.view.results.length) return;
-      if (event.key === "Enter") void this.openItem(this.view.selected);
-      else this.view.select((this.view.selected + (event.key === "ArrowDown" ? 1 : -1) + this.view.results.length) % this.view.results.length);
+      if (event.key === "Enter") { void this.openItem(this.view.selected); return; }
+      const next = this.view.selected + (event.key === "ArrowDown" ? 1 : -1);
+      // Moving past the last loaded row loads the next batch before wrapping to the top.
+      if (next >= this.view.results.length) void this.resultFeed.ensureLoaded(this.resultFeed.loadedCount);
+      this.view.select((next + this.view.results.length) % this.view.results.length);
     }
   }
 
@@ -739,6 +747,7 @@ export class SlowInsertPanel {
     this.index.destroy();
     clearTimeout(this.searchTimer);
     this.events.abort();
+    this.resultFeed?.dispose();
     for (const [name, id] of this.hooks) Hooks.off(name, id);
     this.root.remove();
     this.searchContent.remove();

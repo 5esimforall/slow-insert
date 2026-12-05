@@ -186,7 +186,7 @@
   "SLOWINSERT.Grouping.ExactHint": "展开选择来源",
   "SLOWINSERT.Grouping.FamilyHint": "展开选择版本，查看各自的来源与自动化配置。",
   "SLOWINSERT.Grouping.DefaultSource": "当前来源：{source}",
-  "SLOWINSERT.Grouping.Status": "显示 {count}/{total} 组 · {raw} 条目 · {scheme}",
+  "SLOWINSERT.Grouping.Status": "共 {total} 组 · {raw} 条目 · {scheme}",
   "SLOWINSERT.Grouping.Tag.automation": "自动化标记",
   "SLOWINSERT.Grouping.Tag.dependency": "成长依赖",
   "SLOWINSERT.Grouping.Tag.cold": "冷库",
