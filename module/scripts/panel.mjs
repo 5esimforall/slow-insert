@@ -29,7 +29,7 @@ import { initialHideRevised } from "./rules-visibility.mjs";
  */
 
 export { MODULE_ID };
-export const MODULE_VERSION = "0.6.27";
+export const MODULE_VERSION = "0.6.28";
 
 /**
  * @template {keyof HTMLElementTagNameMap} K

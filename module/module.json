@@ -2,7 +2,7 @@
   "id": "slow-insert",
   "title": "Slow Insert",
   "description": "A persistent right-side compendium browser with source badges and 5e quick-reference filter schemes, powered by Quick Insert.",
-  "version": "0.6.27",
+  "version": "0.6.28",
   "compatibility": {
     "minimum": "13.347",
     "verified": "13.351",
@@ -20,7 +20,7 @@
   "bugs": "https://github.com/5esimforall/slow-insert/issues",
   "changelog": "https://github.com/5esimforall/slow-insert/releases",
   "manifest": "https://github.com/5esimforall/slow-insert/releases/latest/download/module.json",
-  "download": "https://github.com/5esimforall/slow-insert/releases/download/v0.6.27/slow-insert-v0.6.27.zip",
+  "download": "https://github.com/5esimforall/slow-insert/releases/download/v0.6.28/slow-insert-v0.6.28.zip",
   "esmodules": [
     "scripts/main.mjs"
   ],
