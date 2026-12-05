@@ -1,11 +1,10 @@
 import type { DeepPartial } from "fvtt-types/utils";
 import type {
-  CatalogMemberEntry,
+  CatalogIndexedMemberEntry,
   CatalogReadResult,
   CatalogRevisions,
   IdentifiedSource,
   PreparedSourceEnvironment,
-  ReviewReason,
   RulesEdition,
   SourceEnvironment,
   SourceItemInput
@@ -17,7 +16,6 @@ export type GroupingPreferences = {
   version: 2;
   enabled: boolean;
   pins: Record<string, string>;
-  hidden: string[];
 };
 
 export interface SearchResultSystem {
@@ -51,6 +49,8 @@ export interface SearchResultItem extends SourceItemInput {
   img?: string;
   documentType: string;
   subType?: string;
+  originalName?: string;
+  flags?: {babele?: {originalName?: string}; neptunium?: {englishName?: string}; [key: string]: unknown};
   dragData?: Record<string, unknown>;
   show?: () => Promise<unknown> | unknown;
   system?: SearchResultSystem | null;
@@ -61,20 +61,8 @@ export interface SearchResultWrapper {
   [key: string]: unknown;
 }
 
-export type BrowseCatalogEntry =
-  | (CatalogMemberEntry & { result: SearchResultWrapper })
-  | {
-      result: SearchResultWrapper;
-      uuid: string;
-      key: null;
-      kind?: string | null;
-      warning: ReviewReason | null;
-      rules: RulesEdition | null;
-      tags: string[];
-      names: string[];
-      srd?: boolean;
-      [key: string]: unknown;
-    };
+export type MemberSourceEvidence = CatalogIndexedMemberEntry["evidence"]["source"];
+export type BrowseCatalogEntry = CatalogIndexedMemberEntry & { result: SearchResultWrapper };
 
 export interface BrowseCatalog extends Omit<CatalogReadResult, "entries" | "groups"> {
   entries: Map<string, BrowseCatalogEntry>;
@@ -87,7 +75,7 @@ export interface GroupedResultSet {
   rules: RulesEdition | null;
   members: BrowseCatalogEntry[];
   representative: BrowseCatalogEntry;
-  warning: ReviewReason | null;
+  warning: CatalogIndexedMemberEntry["warning"];
   pinned: boolean;
 }
 
@@ -118,9 +106,10 @@ export interface QuickReferenceRecord {
   attunement?: string | null;
 }
 
-export type FilterScheme = "items" | "spells" | "magic" | "monsters";
+export type FilterScheme = "all" | "items" | "spells" | "magic" | "monsters";
 
 export interface CrRange {
+  unknown?: boolean;
   min: number | null;
   max: number | null;
 }
@@ -143,6 +132,7 @@ export interface FilterGroupConfig {
 export interface FilterState {
   version: 4;
   includeExternal: boolean;
+  hideRevised: boolean;
   scheme: FilterScheme;
   profiles: Record<FilterScheme, Record<string, FilterGroupValue>>;
 }
@@ -166,12 +156,13 @@ export interface FilterItemData {
   magic: boolean;
   source: ResolvedSourceDisplay;
   sourceKey: string | undefined;
+  rules: RulesEdition | null;
   cr: number | null;
-  referenceMatched: boolean;
   values: Record<string, string[]>;
 }
 
 export interface FilterConfig {
+  actorTypeLabels?: Partial<Record<string, string>>;
   typeLabels?: Partial<Record<string, string>>;
   spellSchools?: Record<string, unknown>;
   activationTypes?: Record<string, unknown>;
@@ -221,14 +212,17 @@ export interface BrowseIndexAdapter {
 export interface BrowseCatalogState {
   index: unknown;
   options: FilterOptionsByScheme;
-  acceptRules: (result: SearchResultWrapper) => boolean;
   dataCache: WeakMap<SearchResultItem, FilterItemData>;
   environment: PreparedSlowInsertEnvironment;
   grouping: BrowseCatalog;
   revisions: CatalogRevisions | null;
 }
 
+export type FacetCounts = Map<string, Map<string, number>>;
+
 export interface BrowsePageState {
+  facetCounts: FacetCounts;
+  revisedExcluded: number | null;
   groups: GroupedResultSet[];
   diagnosticGroups: GroupedResultSet[];
   diagnosticsExpanded: boolean;
@@ -241,9 +235,10 @@ export interface BrowsePageState {
 }
 
 export interface SlowInsertEnvironment extends SourceEnvironment {
+  system?: (NonNullable<SourceEnvironment["system"]> & {id?: string}) | null;
   lang?: string;
   localize?: (key: string) => string;
-  referenceLookup?: (item: SearchResultItem, source: ResolvedSourceDisplay) => QuickReferenceRecord | null;
+  spellClasses?: (uuid: string) => string[];
   typeLabels?: Partial<Record<string, string>>;
 }
 

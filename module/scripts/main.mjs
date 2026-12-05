@@ -31,7 +31,7 @@ Hooks.once("init", () => {
     game.settings.register(MODULE_ID, "browsePosition", { scope: "client", config: false, type: Object, default: {} });
     game.settings.register(MODULE_ID, "filterExpansion", { scope: "client", config: false, type: Object, default: {} });
     game.settings.register(MODULE_ID, "collapseDiagnostics", { scope: "client", config: false,
-      type: Boolean, default: true,
+      type: Boolean, default: false,
       onChange: value => Hooks.callAll("slowInsertDiagnosticsChanged", value === true)
     });
   }

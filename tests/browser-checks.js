@@ -38,6 +38,12 @@ export async function runBrowserChecks() {
   check(tab instanceof CONFIG.ui.slowinsert && panel.sidebarHost.app === tab, 'production registration mounts the panel inside the sidebar host');
   check(panel.root.parentElement === tab.content && !document.querySelector('#slow-insert-toggle, .si-resize'), 'no body-mounted search panel, launcher or resize handle');
   document.querySelector('[role=tab][data-tab=slowinsert]').click();
+  if (panel.filters.scheme === 'all') {
+    await query(panel, 'fire', 7);
+    check(panel.view.results.some(result => result.item.uuid === 'Actor.test'),
+      'a fresh default view includes NPC and Item hits without a scheme change');
+  }
+  change(panel.filterControls.scheme, 'items');
   await query(panel, 'fire', 6);
   check([...panel.list.querySelectorAll('.si-source')].some(node => node.textContent === "PHB'24"), 'edition badges survive native hosting');
   panel.input.focus();

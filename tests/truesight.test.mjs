@@ -37,7 +37,35 @@ test('stale Quick Insert rows cannot resurrect permission-denied entries in brow
   connectCatalog(new CatalogService({index:()=>({status:'ready',results:permitted}),environment:()=>environment,load:()=>null,save:async()=>{}}));
   const index={identity:{},filterConfig:{},sourceEnvironment:()=>environment,search:(q,accept)=>rows.filter(accept)};
   const session=new BrowseSession(index);
-  const result=session.search({query:'',filters:normalizeFilters(),sorting:normalizeSorting(),grouping:normalizeGrouping(),hideRevised:false});
+  const result=session.search({query:'',filters:normalizeFilters(),sorting:normalizeSorting(),grouping:normalizeGrouping()});
   assert.ok(!session.catalog.dataCache.has(rows[0].item));
   assert.ok(!result.groups.flatMap(g=>g.members).some(e=>e.uuid===rows[0].item.uuid));
+});
+
+test('a virtual spell and a third-party pack without system list memberships can filter by the same verified table class',async()=>{
+  const {BrowseSession}=await import('../module/scripts/browse-session.mjs');
+  const {normalizeFilters,setScheme,setGroup}=await import('../module/scripts/filters.mjs');
+  const {normalizeSorting}=await import('../module/scripts/sorting.mjs');
+  const neverLoad=()=>assert.fail('classification must not load/import a document');
+  const imported={item:{uuid:'@spell[Fireball|XPHB]',source:'XPHB',documentType:'Item',subType:'spell',
+    name:'火球术',flags:{neptunium:{englishName:'Fireball'}},get:neverLoad}};
+  // This UID and display are not English-original evidence.
+  const noOriginal={item:{...imported.item,uuid:'@spell[Fire Bolt|XPHB]',name:'火焰箭',flags:{}}};
+  const thirdParty={item:{uuid:'Compendium.partner.spells.Item.id',package:'partner.spells',documentType:'Item',
+    subType:'spell',name:'伙伴法术',get:neverLoad}};
+  const pack={visible:true,index:new Map([['id',{type:'spell',flags:{babele:{originalName:'Fireball'}},
+    system:{source:{book:'PHB24'},level:3,school:'evo'}}]]),getDocument:neverLoad};
+  const rows=[imported,noOriginal,thirdParty],environment={system:{id:'dnd5e'},packs:new Map([['partner.spells',pack]])};
+  const service=new CatalogService({index:()=>({status:'ready',results:rows}),environment:()=>environment,load:()=>null});
+  const read=service.read();
+  assert.equal(read.entries.get(thirdParty.item.uuid).evidence.englishKey,'fireball');
+  assert.equal(read.entries.get(noOriginal.item.uuid).evidence.englishKey,null);
+  const session=new BrowseSession({identity:{},filterConfig:{},sourceEnvironment:()=>environment,search:(_,accept)=>rows.filter(accept)},
+    {groupingCatalog:results=>browseCatalog(results,read)});
+  const browse=values=>session.search({query:'',filters:setGroup(setScheme(normalizeFilters(),'spells'),'classes',values),
+    sorting:normalizeSorting(),grouping:normalizeGrouping({version:2,enabled:false})});
+  const wizards=browse(['wizard']);
+  assert.deepEqual(new Set(wizards.groups.map(g=>g.representative.result.item)),new Set([thirdParty.item,imported.item]));
+  assert.deepEqual([wizards.facetCounts.get('classes').get('wizard'),wizards.facetCounts.get('classes').get('unknown')],[2,1]);
+  assert.deepEqual(browse(['unknown']).groups.map(g=>g.representative.result.item),[noOriginal.item]);
 });

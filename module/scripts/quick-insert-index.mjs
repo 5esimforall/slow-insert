@@ -1,5 +1,7 @@
 // @ts-check
 
+import { spellClasses } from "./reference.mjs";
+
 import { catalog } from "./catalog-api.mjs";
 import { FILTER_INDEX_FIELDS, ACTOR_FILTER_INDEX_FIELDS } from "./filters.mjs";
 import { SOURCE_INDEX_FIELDS } from "./source.mjs";
@@ -107,7 +109,7 @@ export class QuickInsertIndex {
 
   /** @returns {FilterConfig} */
   get filterConfig() {
-    return { typeLabels: CONFIG.Item.typeLabels, spellSchools: CONFIG.DND5E?.spellSchools,
+    return { typeLabels: CONFIG.Item.typeLabels, actorTypeLabels: CONFIG.Actor.typeLabels, spellSchools: CONFIG.DND5E?.spellSchools,
       activationTypes: CONFIG.DND5E?.abilityActivationTypes };
   }
 
@@ -200,7 +202,10 @@ export class QuickInsertIndex {
   }
 
   /** @returns {SlowInsertEnvironment} */
-  sourceEnvironment() { return catalog.sourceEnvironment(); }
+  sourceEnvironment() {
+    const spellLists = typeof dnd5e !== "undefined" ? dnd5e?.registry?.spellLists : undefined;
+    return { ...catalog.sourceEnvironment(), spellClasses: (/** @type {string} */ uuid) => spellClasses(uuid, spellLists) };
+  }
 
   destroy() {
     this.destroyed = true;

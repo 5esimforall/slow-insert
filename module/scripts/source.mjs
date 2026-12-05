@@ -25,11 +25,12 @@ const unique = values => [...new Set(values)];
 /**
  * @param {SourceItemInput} item
  * @param {SlowInsertEnvironment} [environment]
+ * @param {import("../../types/slow-insert.d.ts").MemberSourceEvidence} [catalogSource]
  * @returns {ResolvedSourceDisplay}
  */
-export function resolveSource(item, environment = {}) {
+export function resolveSource(item, environment = {}, catalogSource) {
   const prepared = prepareSourceEnvironment(environment);
-  const source = identifySource(item, prepared);
+  const source = catalogSource ?? identifySource(item, prepared);
   const conflicting = source.status.endsWith("conflict");
   /** @type {Map<string, ResolvedSourceOption>} */
   const options = new Map();

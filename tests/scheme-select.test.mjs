@@ -7,7 +7,7 @@ test("switching schemes keeps both selectors in sync and restores per-scheme fil
   const controls = Object.create(FilterControls.prototype);
   controls.state = setGroup(normalizeFilters(), "type", ["spell"]);
   const initial = structuredClone(controls.state);
-  const selectors = controls.schemeSelectors = [{value: "items"}, {value: "items"}];
+  const selectors = controls.schemeSelectors = [{value: "all"}, {value: "all"}];
   let updates = 0;
   controls.renderGroups = () => {};
   controls.setExpanded = () => {};
@@ -15,8 +15,8 @@ test("switching schemes keeps both selectors in sync and restores per-scheme fil
   controls.selectScheme("spells");
   assert.deepEqual(selectors.map(s => s.value), ["spells", "spells"]);
   controls.selectScheme("spells");
-  controls.selectScheme("items");
-  assert.deepEqual(selectors.map(s => s.value), ["items", "items"]);
+  controls.selectScheme("all");
+  assert.deepEqual(selectors.map(s => s.value), ["all", "all"]);
   assert.deepEqual(controls.state, initial);
   assert.equal(updates, 2);
 });

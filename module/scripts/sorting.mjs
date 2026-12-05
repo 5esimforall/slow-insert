@@ -1,5 +1,6 @@
 // @ts-check
 
+import { resultNames } from './result-names.mjs';
 import { t, currentLocale } from './i18n.mjs';
 import { GROUPS, crLabel, itemTypeLabel } from './filters.mjs';
 
@@ -16,13 +17,14 @@ import { GROUPS, crLabel, itemTypeLabel } from './filters.mjs';
 
 /** @type {Readonly<Record<FilterScheme, readonly string[]>>} */
 export const SORT_FIELDS = Object.freeze({
+  all: ['name', 'type', 'source'],
   items: ['name', 'type', 'source'],
   spells: ['name', 'level', 'school', 'source'],
   magic: ['name', 'rarity', 'category', 'source'],
   monsters: ['name', 'cr', 'size', 'creatureType', 'source']
 });
 /** @type {Readonly<Record<FilterScheme, string>>} */
-export const DEFAULT_SORT = Object.freeze({ items:'name', spells:'level', magic:'rarity', monsters:'cr' });
+export const DEFAULT_SORT = Object.freeze({ all:'name', items:'name', spells:'level', magic:'rarity', monsters:'cr' });
 /** @type {Readonly<Record<string, readonly string[]>>} */
 const ORDER = { rarity:['common','uncommon','rare','veryRare','legendary','artifact'], size:['tiny','sm','med','lg','huge','grg'] };
 
@@ -91,16 +93,6 @@ export function sortValue(field, item, data, environment={}) {
   return option ? t(option.label,option.data,environment) : raw;
 }
 /**
- * @param {string} name
- * @param {boolean} english
- * @returns {string}
- */
-function nameKey(name, english) {
-  if (!english || !/[\u3400-\u9fff]/u.test(name)) return name;
-  // Only use a visible Latin title; do not invent translations for Chinese-only names.
-  return name.match(/[A-Za-z][A-Za-z0-9\s'’:,/()\-]*/gu)?.map(s=>s.trim()).sort((a,b)=>b.length-a.length)[0] || name;
-}
-/**
  * @param {readonly GroupedResultSet[]} groups
  * @param {{ profile: SortProfile, scheme: FilterScheme, query?: string, dataFor: (item: SearchResultItem) => FilterItemData | undefined, environment?: SlowInsertEnvironment }} options
  * @returns {GroupedResultSet[]}
@@ -111,8 +103,9 @@ export function sortGroups(groups, {profile,scheme,query='',dataFor,environment=
   const collator=new Intl.Collator(locale,{numeric:true,sensitivity:'base'});
   const rows=groups.map((group,rank)=> {
     const item=group.representative.result.item, data=dataFor(item);
-    const name=nameKey(item.name||'',profile.nameOrder==='english');
-    return {group,rank,name,values:keys.map(k=>k.field==='relevance'?(query.trim()?rank:null):k.field==='name'?(name||null):sortValue(k.field,item,data,environment))};
+    const name=item.name || '';
+    const nameValue=profile.nameOrder==='english' ? resultNames(group.representative).original : name || null;
+    return {group,rank,name,values:keys.map(k=>k.field==='relevance'?(query.trim()?rank:null):k.field==='name'?nameValue:sortValue(k.field,item,data,environment))};
   });
   rows.sort((a,b)=> {
     for(let i=0;i<keys.length;i++) {

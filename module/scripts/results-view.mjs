@@ -2,7 +2,8 @@
 
 import { t, localizeValue } from "./i18n.mjs";
 import { resolveSource } from "./source.mjs";
-import { crLabel, itemTypeLabel } from "./filters.mjs";
+import { resultNames } from "./result-names.mjs";
+import { crLabel, itemTypeLabel, SCHEMES } from "./filters.mjs";
 import { sortValueLabel } from "./sorting.mjs";
 
 /**
@@ -232,7 +233,8 @@ export class ResultsView {
     const { item } = entry.result;
     const index = this.results.length;
     this.results.push({ ...entry.result, group });
-    const source = resolveSource(item, environment);
+    const data = this.context?.dataFor(item);
+    const source = data?.source ?? resolveSource(item, environment, entry.evidence?.source);
     const row = element("button", "si-result");
     row.type = "button";
     row.tabIndex = -1;
@@ -241,7 +243,9 @@ export class ResultsView {
     row.id = `${this.idPrefix || "slow-insert"}-result-${index}`;
     row.setAttribute("role", "option");
     row.setAttribute("aria-selected", "false");
-    row.title = `${item.name}\n${source.title}\n${item.uuid}`;
+    const names = resultNames(entry);
+    const display = names.display || t("Panel.Unnamed");
+    row.title = `${display}\n${source.title}\n${item.uuid}`;
     row.dataset.uuid = item.uuid;
     const image = element("img", "si-image");
     image.src = item.img || (item.documentType === "Actor" ? "icons/svg/mystery-man.svg" : "icons/svg/item-bag.svg");
@@ -259,11 +263,10 @@ export class ResultsView {
       nameLine.append(risk);
       row.title += `\n${hint}`;
     }
-    nameLine.append(element("span", "si-name", item.name || t("Panel.Unnamed")));
+    nameLine.append(element("span", "si-name", display));
     label.append(nameLine);
-    const data = this.context?.dataFor(item);
     const subtitle = data?.monster ? t("Panel.MonsterCR", { cr: data.cr === null ? t("Unknown") : crLabel(data.cr) })
-      : itemTypeLabel(item.subType, this.context?.typeLabels?.[item.documentType], environment) || t("Panel.Item");
+      : itemTypeLabel(item.subType || "unknown", this.context?.typeLabels?.[item.documentType], environment);
     const details = [subtitle];
     const sortKeys = this.context?.sortKeys ?? [];
     for (const key of sortKeys) {
@@ -283,9 +286,29 @@ export class ResultsView {
     const typeLabel = element("span", "si-type", detailText);
     typeLabel.title = detailText;
     label.append(typeLabel);
+    const nameNotes = [];
+    if (!names.hasChinese) nameNotes.push(t("Panel.MissingChinese"));
+    if (names.conflict) nameNotes.push(t("Panel.ConflictingEnglish"));
+    else if (!names.original) nameNotes.push(t("Panel.MissingEnglish"));
+    else if (!display.includes(names.original)) nameNotes.push(names.original);
+    const missing = [];
+    if (data) {
+      const scheme = data.spell ? "spells" : data.magic ? "magic" : data.monster ? "monsters" : "items";
+      for (const id of SCHEMES[scheme].groups) {
+        if (id === "source" || id === "mundane" || !data.values[id]?.includes("unknown")) continue;
+        missing.push(t(id === "special" ? "Panel.SpellProperties" : `Group.${id}`));
+      }
+    }
+    if (missing.length) nameNotes.push(t("Panel.MissingFields", {fields: missing.join(" / ")}));
+    if (nameNotes.length) {
+      const note = element("span", "si-evidence-note", nameNotes.join(" · "));
+      label.append(note);
+      row.title += `\n${note.textContent}`;
+    }
     if (member) label.append(element("span", "si-pack", String(item.packageName || item.package || entry.uuid)));
-    if (entry.warning && typeof game !== "undefined" && game?.user?.isGM === true) {
-      const warning = element("span", "si-warning", localizeValue(`TRUESIGHT.Grouping.Review.${entry.warning}`, environment));
+    for (const code of new Set([entry.warning, entry.evidence?.identityWarning])) {
+      if (!code || (code === "excluded" && !(typeof game !== "undefined" && game?.user?.isGM === true))) continue;
+      const warning = element("span", "si-warning", localizeValue(`TRUESIGHT.Grouping.Review.${code}`, environment));
       warning.title = t("Grouping.ReviewHint");
       label.append(warning);
     }

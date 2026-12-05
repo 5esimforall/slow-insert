@@ -1,10 +1,9 @@
 // @ts-check
 
-import { browseCatalog, canonicalUuid } from "./catalog-api.mjs";
+import { browseCatalog } from "./catalog-api.mjs";
 import { prepareSourceEnvironment } from "./source-resolution.mjs";
-import { rulesPredicate } from "./rules-visibility.mjs";
-import { buildFilterOptions, filterItemData, matchesFilters } from "./filters.mjs";
-import { groupSearchResults } from "./grouping.mjs";
+import { buildFilterOptions, failedConditions, isSupportedResult, SCHEMES } from "./filters.mjs";
+import { matchingMembers, groupMembers } from "./grouping.mjs";
 import { sortGroups } from "./sorting.mjs";
 
 /**
@@ -47,21 +46,18 @@ export class BrowseSession {
   clear() { this.page = null; }
 
   /**
-   * @param {{ hideRevised: boolean }} options
    * @returns {BrowseCatalogState}
    */
-  ensureCatalog({ hideRevised }) {
+  ensureCatalog() {
     const index = this.index.identity;
     if (this.catalog && this.catalog.index === index) return this.catalog;
     const started = performance.now();
     const environment = /** @type {PreparedSlowInsertEnvironment} */ (prepareSourceEnvironment(this.index.sourceEnvironment()));
-    const acceptRules = rulesPredicate(hideRevised, environment);
-    const rawResults = this.index.search("", () => true);
+    const rawResults = this.index.search("", isSupportedResult);
     const grouping = this.groupingCatalog(rawResults);
-    const permittedResults = rawResults.filter(result => grouping.entries.has(canonicalUuid(result.item)));
-    const allResults = permittedResults.filter(acceptRules);
-    const { options, dataCache } = buildFilterOptions(allResults, environment, this.index.filterConfig);
-    this.catalog = { index, options, acceptRules, dataCache, environment, grouping, revisions: grouping.revisions ?? null };
+    const allResults = [...grouping.entries.values()].map(entry => entry.result).filter(isSupportedResult);
+    const { options, dataCache } = buildFilterOptions(allResults, environment, this.index.filterConfig, grouping.entries);
+    this.catalog = { index, options, dataCache, environment, grouping, revisions: grouping.revisions ?? null };
     this.onCatalog(this.catalog);
     console.debug(`Slow Insert | Catalog: ${allResults.length} entries in ${(performance.now() - started).toFixed(1)}ms`);
     return this.catalog;
@@ -73,35 +69,38 @@ export class BrowseSession {
    *   filters: FilterState,
    *   sorting: SortingState,
    *   grouping: GroupingPreferences,
-   *   hideRevised: boolean,
    *   collapseDiagnostics?: boolean,
    *   diagnosticsExpanded?: boolean,
    *   preservePage?: boolean
    * }} options
    * @returns {BrowsePageState}
    */
-  search({ query, filters, sorting, grouping, hideRevised, collapseDiagnostics = false, diagnosticsExpanded = false, preservePage = false }) {
+  search({ query, filters, sorting, grouping, collapseDiagnostics = false, diagnosticsExpanded = false, preservePage = false }) {
     const previousCount = preservePage ? (this.page?.shown ?? 0) : 0;
     const previousDiagnosticPageSize = preservePage ? (this.page?.diagnosticPageSize ?? 0) : 0;
-    const catalog = this.ensureCatalog({ hideRevised });
+    const catalog = this.ensureCatalog();
     const { environment } = catalog;
-    /** @param {SearchResultWrapper} result @returns {boolean} */
-    const accept = result => {
-      if (!catalog.grouping.entries.has(canonicalUuid(result.item))) return false;
-      if (!catalog.acceptRules(result)) return false;
-      let data = catalog.dataCache.get(result.item);
-      if (!data) {
-        data = filterItemData(result.item, environment);
-        catalog.dataCache.set(result.item, data);
+    const hits = this.index.search(query, isSupportedResult);
+    const matching = [];
+    let revisedExcluded = 0;
+    const profileGroups = SCHEMES[filters.scheme].groups;
+    /** @type {import('../../types/slow-insert.d.ts').FacetCounts} */
+    const facetCounts = new Map(profileGroups.map(id => [id, new Map()]));
+    // Count each accessible UUID once, including alias-only and sibling hits.
+    // Each facet ignores only itself; the rules count ignores only hideRevised.
+    for (const entry of matchingMembers(hits, catalog.grouping, query)) {
+      const data = catalog.dataCache.get(entry.result.item);
+      if (!data) continue; // outside the Item / NPC search scope
+      const misses = failedConditions(data, filters);
+      if (!misses.length) matching.push(entry);
+      else if (misses.length > 1) continue;
+      if (misses[0] === "hideRevised") revisedExcluded++;
+      for (const id of misses.length ? misses : profileGroups) {
+        const counts = facetCounts.get(id);
+        if (counts) for (const value of data.values[id]) counts.set(value, (counts.get(value) ?? 0) + 1);
       }
-      return matchesFilters(data, filters);
-    };
-    // Limit after grouping, never before: otherwise a group could hide matches
-    // past the first 100 raw rows or choose a representative outside filters.
-    const matches = this.index.search(query, accept);
-    const { groups: unsortedGroups, rawCount } = groupSearchResults(matches, catalog.grouping, {
-      preferences: grouping, accept, query
-    });
+    }
+    const { groups: unsortedGroups, rawCount } = groupMembers(matching, grouping);
     const groups = sortGroups(unsortedGroups, { profile: sorting.profiles[filters.scheme],
       scheme: filters.scheme, query, environment, dataFor: (/** @type {SearchResultItem} */ item) => catalog.dataCache.get(item) });
     /** @type {GroupedResultSet[]} */
@@ -115,7 +114,7 @@ export class BrowseSession {
     this.page = { groups: regularGroups, diagnosticGroups, diagnosticsExpanded, environment, rawCount,
       shown: Math.min(regularGroups.length, previousCount || LIMIT),
       diagnosticPageSize: Math.min(diagnosticGroups.length, previousDiagnosticPageSize || LIMIT),
-      query, scheme: filters.scheme };
+      query, scheme: filters.scheme, facetCounts, revisedExcluded: filters.hideRevised ? revisedExcluded : null };
     return this.page;
   }
 

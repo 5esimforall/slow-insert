@@ -2,10 +2,12 @@
 
 import { t, currentLocale, localizeValue } from "./i18n.mjs";
 import { resolveSource } from "./source.mjs";
+import { canonicalUuid } from "./catalog-api.mjs";
 import { lookupReference } from "./reference.mjs";
 import { prepareSourceEnvironment } from "./source-resolution.mjs";
 
 /**
+ * @typedef {import('../../types/slow-insert.d.ts').BrowseCatalogEntry} BrowseCatalogEntry
  * @typedef {import('../../types/slow-insert.d.ts').CrRange} CrRange
  * @typedef {import('../../types/slow-insert.d.ts').FilterConfig} FilterConfig
  * @typedef {import('../../types/slow-insert.d.ts').FilterGroupConfig} FilterGroupConfig
@@ -16,7 +18,6 @@ import { prepareSourceEnvironment } from "./source-resolution.mjs";
  * @typedef {import('../../types/slow-insert.d.ts').FilterOptionsByScheme} FilterOptionsByScheme
  * @typedef {import('../../types/slow-insert.d.ts').FilterScheme} FilterScheme
  * @typedef {import('../../types/slow-insert.d.ts').FilterState} FilterState
- * @typedef {import('../../types/slow-insert.d.ts').QuickReferenceRecord} QuickReferenceRecord
  * @typedef {import('../../types/slow-insert.d.ts').SearchResultItem} SearchResultItem
  * @typedef {import('../../types/slow-insert.d.ts').SearchResultWrapper} SearchResultWrapper
  * @typedef {import('../../types/slow-insert.d.ts').SlowInsertEnvironment} SlowInsertEnvironment
@@ -42,8 +43,8 @@ const special = [ "concentration", "ritual", "vocal", "somatic", "material", "co
 export const GROUPS = Object.freeze({
   type: { label: "Group.type" },
   source: { label: "Group.source" },
-  special: { label: "Group.special", optional: true, options: pairs("special", special) },
-  mundane: { label: "Group.mundane", optional: true, options: pairs("mundane", special) },
+  special: { label: "Group.special", optional: true, options: [...pairs("special", special), unknown] },
+  mundane: { label: "Group.mundane", optional: true, options: [...pairs("mundane", special), unknown] },
   casting: { label: "Group.casting", options: [...pairs("casting", [ "action", "bonus", "reaction", "other" ]), unknown] },
   level: { label: "Group.level", options: [...Array.from({ length: 10 }, (_, n) => ({ value: String(n), label: n ? "Level" : "Cantrip", data: { level: n } })), unknown] },
   school: { label: "Group.school", options: [...pairs("school", [ "abj", "con", "div", "enc", "evo", "ill", "nec", "trs" ]), unknown] },
@@ -51,13 +52,14 @@ export const GROUPS = Object.freeze({
   rarity: { label: "Group.rarity", options: [...pairs("rarity", [ "common", "uncommon", "rare", "veryRare", "legendary", "artifact", "varies" ]), unknown] },
   category: { label: "Group.category", options: [...pairs("category", [ "armor", "potion", "ring", "rod", "scroll", "staff", "wand", "weapon", "wondrous" ]), unknown] },
   attunement: { label: "Group.attunement", options: [...pairs("attunement", [ "no", "yes", "special" ]), unknown] },
-  cr: { label: "Group.cr", range: true },
+  cr: { label: "Group.cr", range: true, options: [unknown] },
   legendary: { label: "Group.legendary", options: [...pairs("legendary", [ "yes", "no" ]), unknown] },
   size: { label: "Group.size", options: [...pairs("size", [ "tiny", "sm", "med", "lg", "huge", "grg" ]), unknown] },
   creatureType: { label: "Group.creatureType", options: [...pairs("creatureType", [ "aberration", "beast", "celestial", "construct", "dragon", "elemental", "fey", "fiend", "giant", "humanoid", "monstrosity", "ooze", "plant", "undead" ]), unknown] },
 });
 /** @type {Readonly<Record<FilterScheme, { label: string, groups: readonly string[] }>>} */
 export const SCHEMES = Object.freeze({
+  all: { label: "Scheme.all", groups: ["type", "source"] },
   items: { label: "Scheme.items", groups: ["type", "source"] },
   spells: { label: "Scheme.spells", groups: ["casting", "level", "school", "classes", "source", "special", "mundane"] },
   magic: { label: "Scheme.magic", groups: ["rarity", "category", "attunement", "source"] },
@@ -89,9 +91,10 @@ export function parseCR(value) {
 /**
  * Normalize the current filter schema at the storage boundary.
  * @param {any} [value]
+ * @param {boolean} [initialHideRevised]
  * @returns {FilterState}
  */
-export function normalizeFilters(value) {
+export function normalizeFilters(value, initialHideRevised = false) {
   const saved = value?.version === 4 ? value : {};
   const profiles = /** @type {Record<FilterScheme, Record<string, FilterGroupValue>>} */ (Object.fromEntries(
     Object.entries(SCHEMES).map(([scheme, { groups }]) => [scheme,
@@ -104,7 +107,7 @@ export function normalizeFilters(value) {
           if (min !== null && !CR_OPTIONS.includes(min)) min = null;
           if (max !== null && !CR_OPTIONS.includes(max)) max = null;
           if (min !== null && max !== null && min > max) [min, max] = [max, min];
-          return [id, { min, max }];
+          return [id, { min, max, ...(current?.unknown === true ? { unknown: true } : {}) }];
         }
         return [id, GROUPS[id].optional ? list(current) : Array.isArray(current) ? list(current) : null];
       }))
@@ -112,8 +115,9 @@ export function normalizeFilters(value) {
   ));
   return {
     version: 4,
-    includeExternal: saved.includeExternal === true,
-    scheme: /** @type {FilterScheme} */ (Object.hasOwn(SCHEMES, saved.scheme) ? saved.scheme : "items"),
+    includeExternal: saved.includeExternal !== false,
+    hideRevised: typeof saved.hideRevised === "boolean" ? saved.hideRevised : initialHideRevised,
+    scheme: /** @type {FilterScheme} */ (Object.hasOwn(SCHEMES, saved.scheme) ? saved.scheme : "all"),
     profiles
   };
 }
@@ -133,20 +137,25 @@ export function setGroup(state, group, selected) {
 /** @param {FilterState} state @returns {FilterState} */
 export function resetProfile(state) {
   const next = normalizeFilters(state);
+  next.hideRevised = false;
+  next.includeExternal = true;
   next.profiles[next.scheme] = normalizeFilters().profiles[next.scheme];
   return next;
 }
 /** @param {FilterState} state @returns {Array<{ group: string, selected: FilterGroupValue }>} */
 export function activeFilters(state) {
-  return SCHEMES[state.scheme].groups.filter(id => {
+  const conditions = SCHEMES[state.scheme].groups.filter(id => {
     const selected = state.profiles[state.scheme][id];
     if (GROUPS[id].range) {
       const range = /** @type {CrRange} */ (selected);
-      return range.min !== null || range.max !== null;
+      return range.min !== null || range.max !== null || range.unknown === true;
     }
     if (GROUPS[id].optional) return /** @type {string[]} */ (selected).length > 0;
     return selected !== null;
   }).map(id => ({ group: id, selected: state.profiles[state.scheme][id] }));
+  if (state.hideRevised) conditions.push({ group: "hideRevised", selected: null });
+  if (!state.includeExternal) conditions.push({ group: "hideExternal", selected: null });
+  return conditions;
 }
 /** @param {any} result @returns {result is SearchResultWrapper} */
 export function isSupportedResult(result) {
@@ -155,35 +164,42 @@ export function isSupportedResult(result) {
 }
 
 /**
- * @param {SearchResultItem} item
- * @param {QuickReferenceRecord | null} reference
- * @returns {string}
+ * @param {string} subType
+ * @param {unknown} category
+ * @param {boolean} dnd5e
+ * @returns {string | null} Null means no native category, rather than a present but unmapped value.
  */
-function magicCategory(item, reference) {
-  if (reference?.category) return reference.category;
-  const type = text(item.system?.type?.value);
+function magicCategory(subType, category, dnd5e) {
+  const type = text(category);
   if (["light", "medium", "heavy", "shield", "armor"].includes(type)) return "armor";
-  if (["potion", "ring", "rod", "scroll", "staff", "wand"].includes(type)) return type;
-  if (item.subType === "weapon" || type === "ammo") return "weapon";
-  if (["trinket", "clothing", "wondrous"].includes(type)) return "wondrous";
-  return "unknown";
+  if (["potion", "ring", "rod", "scroll", "staff", "wand", "wondrous", "weapon"].includes(type)) return type;
+  if (subType === "weapon" || (dnd5e && subType === "consumable" && type === "ammo")) return "weapon";
+  if (dnd5e && ((subType === "equipment" && (type === "trinket" || type === "clothing"))
+    || (subType === "consumable" && type === "trinket"))) return "wondrous";
+  return type ? "unknown" : null;
 }
 
 /**
  * @param {SearchResultItem} item
  * @param {SlowInsertEnvironment} [environment]
+ * @param {BrowseCatalogEntry} [member]
  * @returns {FilterItemData}
  */
-export function filterItemData(item, environment = {}) {
-  const source = resolveSource(item, environment);
+export function filterItemData(item, environment = {}, member) {
+  const evidence = member?.evidence;
+  const prepared = prepareSourceEnvironment(environment);
+  const source = resolveSource(item, prepared, evidence?.source);
+  const sourceConflict = source.status.endsWith("conflict")
+    || ["edition", "source"].some(w => member?.warning === w || evidence?.identityWarning === w);
   const sourceKey = source.keys[0];
   const system = item.system ?? {};
   const isItem = item.documentType === "Item";
-  const subType = item.subType ?? "";
+  const subType = text(item.subType) || text(member?.type);
   const spell = isItem && subType === "spell";
   const monster = item.documentType === "Actor" && subType === "npc";
   const physical = isItem && !["spell", "feat", "class", "subclass", "race", "background"].includes(subType);
-  const reference = (spell || physical) ? (environment.referenceLookup ?? lookupReference)(item, source) : null;
+  const dnd5e = !environment.system?.id || environment.system.id === "dnd5e";
+  const reference = dnd5e && !sourceConflict && (spell || physical) ? lookupReference(item, source, member, prepared.sourceCatalog) : null;
   const propertiesKnown = system.properties instanceof Set || Array.isArray(system.properties);
   const properties = propertiesKnown ? new Set(system.properties) : new Set();
   /** @type {Record<string, boolean | null>} */
@@ -193,27 +209,35 @@ export function filterItemData(item, environment = {}) {
   flags.costly = flags.material === false ? false
     : (cost !== null && cost > 0) || consumed === true ? true
       : cost !== null && cost === 0 && consumed === false ? false : null;
-  const level = number(system.level);
+  const level = number(system.level ?? evidence?.level);
   const casting = text(system.activation?.type);
   const rawAttunement = system.attunement;
   const attunement = /** @type {readonly unknown[]} */ (["required", 1, 2]).includes(rawAttunement) ? "yes"
     : /** @type {readonly unknown[]} */ (["optional", "special"]).includes(rawAttunement) ? "special"
-      : /** @type {readonly unknown[]} */ (["", "none", 0]).includes(rawAttunement) ? "no" : reference?.attunement || "unknown";
+      : /** @type {readonly unknown[]} */ (["", "none", 0]).includes(rawAttunement) ? "no"
+        : rawAttunement == null ? reference?.attunement ?? "unknown" : "unknown";
   const legendary = number(system.resources?.legact?.max);
-  const classes = reference?.classes?.length ? [...reference.classes] : ["unknown"];
-  const rarity = text(system.rarity) || reference?.rarity || "unknown";
+  const classes = new Set(spell ? [...list(environment.spellClasses?.(canonicalUuid(item))), ...(reference?.classes ?? [])] : []);
+  // "None" in an actual table row represents the empty class set, not an
+  // additional class if the system positively records membership.
+  if (classes.size > 1) classes.delete("none");
+  const rarity = text(system.rarity) || text(evidence?.context?.rarity) || reference?.rarity || "unknown";
+  const category = magicCategory(subType, text(system.type?.value) || evidence?.context?.category, dnd5e) ?? reference?.category ?? "unknown";
+  const unknownProperties = spell && Object.values(flags).includes(null) ? ["unknown"] : [];
+  const cr = monster ? parseCR(system.details?.cr) : null;
   return {
     isItem, spell, monster, magic: physical && (rarity !== "unknown" || properties.has("mgc") || reference?.kind === "magic"),
-    source, sourceKey, cr: monster ? parseCR(system.details?.cr) : null,
-    referenceMatched: Boolean(reference),
+    source, sourceKey, cr,
+    rules: sourceConflict ? null : member ? member.rules : source.rules,
     values: {
-      source: source.keys, type: [text(item.subType) || "unknown"],
-      special: spell ? Object.keys(flags).filter(key => flags[key] === true) : [],
-      mundane: spell ? Object.keys(flags).filter(key => flags[key] === false) : [],
+      source: source.keys, type: [subType || "unknown"],
+      special: spell ? [...Object.keys(flags).filter(key => flags[key] === true), ...unknownProperties] : [],
+      mundane: spell ? [...Object.keys(flags).filter(key => flags[key] === false), ...unknownProperties] : [],
+      cr: [cr === null ? "unknown" : String(cr)],
       level: [level !== null && Number.isInteger(level) && level >= 0 && level <= 9 ? String(level) : "unknown"],
-      school: [text(system.school) || "unknown"],
+      school: [text(system.school ?? evidence?.school) || "unknown"],
       casting: [!casting ? "unknown" : ["action", "bonus", "reaction"].includes(casting) ? casting : "other"],
-      classes, rarity: [rarity], category: [magicCategory(item, reference)], attunement: [attunement],
+      classes: classes.size ? [...classes] : ["unknown"], rarity: [rarity], category: [category], attunement: [attunement],
       legendary: [legendary === null ? "unknown" : legendary > 0 ? "yes" : "no"],
       size: [text(system.traits?.size) || "unknown"],
       creatureType: [text(system.details?.type?.value) || "unknown"]
@@ -222,37 +246,52 @@ export function filterItemData(item, environment = {}) {
 }
 /** @param {FilterItemData} data @param {FilterScheme} scheme @returns {boolean} */
 export function matchesScheme(data, scheme) {
+  if (scheme === "all") return data.isItem || data.monster;
   return scheme === "spells" ? data.spell : scheme === "magic" ? data.magic : scheme === "monsters" ? data.monster : data.isItem;
 }
-/** @param {FilterItemData} data @param {FilterState} state @returns {boolean} */
-export function matchesFilters(data, state) {
-  if (data.source?.external && state.includeExternal !== true) return false;
-  if (!matchesScheme(data, state.scheme)) return false;
-  for (const id of SCHEMES[state.scheme].groups) {
-    const selected = state.profiles[state.scheme][id];
-    if (GROUPS[id].range) {
-      const range = /** @type {CrRange} */ (selected);
-      if (range.min === null && range.max === null) continue;
-      if (data.cr === null || (range.min !== null && data.cr < range.min) || (range.max !== null && data.cr > range.max)) return false;
-    } else if (GROUPS[id].optional) {
-      if (!/** @type {string[]} */ (selected).every(key => data.values[id].includes(key))) return false;
-    } else if (selected !== null && !/** @type {string[]} */ (selected).some(key => data.values[id].includes(key))) return false;
+/** @param {FilterItemData} data @param {string} id @param {FilterGroupValue} selected */
+function matchesGroup(data, id, selected) {
+  if (GROUPS[id].range) {
+    const range = /** @type {CrRange} */ (selected);
+    if (range.min === null && range.max === null) return !range.unknown || data.cr === null;
+    if (data.cr === null) return range.unknown === true;
+    return (range.min === null || data.cr >= range.min) && (range.max === null || data.cr <= range.max);
   }
-  return true;
+  const values = /** @type {string[] | null} */ (selected);
+  return values === null || (GROUPS[id].optional
+    ? values.every(key => data.values[id].includes(key))
+    : values.some(key => data.values[id].includes(key)));
 }
+
+/** Report each limiting condition, so an option can count matches with just
+ * its own group relaxed. Scheme and permission boundaries never become facets.
+ * @param {FilterItemData} data @param {FilterState} state */
+export function failedConditions(data, state) {
+  const misses = [];
+  if (!matchesScheme(data, state.scheme)) return ["scheme"];
+  if (data.source.external && !state.includeExternal) misses.push("hideExternal");
+  if (data.rules === "2024" && state.hideRevised) misses.push("hideRevised");
+  for (const id of SCHEMES[state.scheme].groups) {
+    if (!matchesGroup(data, id, state.profiles[state.scheme][id])) misses.push(id);
+  }
+  return misses;
+}
+/** @param {FilterItemData} data @param {FilterState} state */
+export const matchesFilters = (data, state) => failedConditions(data, state).length === 0;
 
 /**
  * Options are scheme-specific and use the entire permission-filtered index.
  * @param {readonly SearchResultWrapper[]} results
  * @param {SlowInsertEnvironment} [environment]
  * @param {FilterConfig} [config]
+ * @param {ReadonlyMap<string, BrowseCatalogEntry>} [members]
  * @returns {{ options: FilterOptionsByScheme, dataCache: WeakMap<SearchResultItem, FilterItemData> }}
  */
-export function buildFilterOptions(results, environment = {}, config = {}) {
+export function buildFilterOptions(results, environment = {}, config = {}, members) {
   environment = prepareSourceEnvironment(environment);
   const optionMaps = /** @type {Record<FilterScheme, Record<string, Map<string, FilterOptionEntry>>>} */ (Object.fromEntries(
     Object.entries(SCHEMES).map(([scheme, { groups }]) => [scheme,
-      Object.fromEntries(groups.filter(id => !GROUPS[id].range).map(id => [id,
+      Object.fromEntries(groups.map(id => [id,
         new Map((GROUPS[id].options ?? []).map(option => [option.value, {
           ...option,
           label: t(option.label, option.data, environment),
@@ -279,19 +318,18 @@ export function buildFilterOptions(results, environment = {}, config = {}) {
   for (const result of results) {
     if (!isSupportedResult(result)) continue;
     const item = result.item;
-    const data = filterItemData(item, environment);
+    const data = filterItemData(item, environment, members?.get(canonicalUuid(item)));
     dataCache.set(item, data);
     for (const [schemeKey, { groups }] of Object.entries(SCHEMES)) {
       const scheme = /** @type {FilterScheme} */ (schemeKey);
       if (!matchesScheme(data, scheme)) continue;
       for (const id of groups) {
-        if (GROUPS[id].range) continue;
         for (const value of data.values[id]) {
           if (id === "source") {
             const option = data.source.options.find(option => option.value === value);
             if (option) add(scheme, id, value, option.label, option.title, option.section, option.searchText);
           }
-          else if (id === "type") add(scheme, id, value, itemTypeLabel(value, config.typeLabels, environment));
+          else if (id === "type") add(scheme, id, value, itemTypeLabel(value, data.monster ? config.actorTypeLabels : config.typeLabels, environment));
           else add(scheme, id, value, optionMaps[scheme][id].get(value)?.label || value);
         }
       }

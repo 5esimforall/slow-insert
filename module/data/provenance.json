@@ -32,5 +32,5 @@
     "spell class lists",
     "magic item category/rarity/attunement"
   ],
-  "matching": "Exact normalized name and source; conflicting classifications are unknown. No descriptions or rules text."
+  "matching": "Require one row for the same kind, confirmed publication and full English original. Duplicate rows are ambiguous even when their fields agree. No descriptions or rules text."
 }

@@ -27,7 +27,7 @@ export function browseCatalog(results, publicCatalog = catalog.read()) {
     const uuid = canonicalUuid(result.item), member = publicCatalog.entries.get(uuid);
     // A stale QI result must not resurrect a member rejected by the current
     // permission-filtered public catalog, even as an independent row.
-    if (!member) continue;
+    if (!member || member.status === "not-indexed") continue;
     /** @type {BrowseCatalogEntry} */
     const entry = {...member, result};
     entries.set(uuid, entry);

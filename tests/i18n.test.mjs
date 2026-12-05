@@ -14,7 +14,7 @@ test("English and Chinese have matching keys, placeholders, and all static UI me
       [...cn[key].matchAll(/\{[^}]+\}/g)].map(x => x[0]).sort(), key);
   }
   const directory = new URL("../module/scripts/", import.meta.url);
-  for (const path of readdirSync(directory)) {
+  for (const path of readdirSync(directory).filter(path => path.endsWith(".mjs"))) {
     const source = readFileSync(new URL(path, directory), "utf8");
     for (const [, key] of source.matchAll(/\bt\("([^"]+)"/g)) assert.ok(en[`SLOWINSERT.${key}`], key);
   }

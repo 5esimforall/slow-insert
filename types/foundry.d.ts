@@ -79,13 +79,15 @@ declare module "fvtt-types/configuration" {
       "QuickInsert:IndexCompleted": () => void;
       truesightChanged: (change: TruesightChangedEvent) => void;
       slowInsertPreferencesChanged: (preferences: GroupingPreferences) => void;
-      slowInsertRulesDisplayChanged: () => void;
       slowInsertDiagnosticsChanged: (enabled: boolean) => void;
     }
   }
 }
 
 declare global {
+  var dnd5e: { registry?: { spellLists?: {
+    forSpell(uuid: string): Iterable<{ metadata: {type?: string; identifier?: string} }>;
+  } } } | undefined;
   var QuickInsert: QuickInsertApi | undefined;
 
   interface CONFIG {

@@ -96,7 +96,7 @@ export class FilterControls {
     this.renderedScheme = undefined;
     /** @type {HTMLInputElement | undefined} */
     this.sourceSearch = undefined;
-    /** @type {Array<{ id: string, option: FilterOptionEntry, input: HTMLInputElement, label: HTMLLabelElement }>} */
+    /** @type {Array<{ id: string, option: FilterOptionEntry, input: HTMLInputElement, label: HTMLLabelElement, counter: HTMLElement }>} */
     this.checks = [];
     /** @type {Array<{ id: string, count: HTMLSpanElement }>} */
     this.groups = [];
@@ -128,6 +128,10 @@ export class FilterControls {
     toolbar.append(this.toggle);
     this.active = node("div", "si-filter-active");
     this.active.setAttribute("aria-label", t("Filter.Active"));
+    this.resultActive = node("div", "si-filter-active");
+    this.resultActive.setAttribute("aria-label", t("Filter.Active"));
+    /** @type {HTMLElement | null} */
+    this.resultFocus = null;
     this.drawer = node("div", "si-filter-drawer");
     this.drawer.id = "slow-insert-filters";
     this.drawer.hidden = true;
@@ -146,6 +150,13 @@ export class FilterControls {
     });
     this.displayOptions = node("div", "si-display-options");
     this.displayOptions.append(external.root);
+    this.rulesSwitch = createFilterSwitch({ label: t("Filter.HideRevised"), hint: t("Rules.Hint") });
+    if (dnd5e) this.displayOptions.append(this.rulesSwitch.root);
+    this.rulesSwitch.input.addEventListener("change", () => {
+      this.state = { ...this.state, hideRevised: this.rulesSwitch.input.checked };
+      this.updateState();
+      this.onChange(this.state);
+    });
     const resetRow = node("div", "si-filter-reset-row");
     resetRow.append(this.reset);
     this.drawer.append(resetRow, this.body, this.displayOptions);
@@ -159,7 +170,7 @@ export class FilterControls {
     select.setAttribute("aria-label", t("Filter.Scheme"));
     select.title = t("Filter.Scheme");
     for (const [id, { label }] of Object.entries(SCHEMES)) {
-      if (!this.dnd5e && id !== "items") continue;
+      if (!this.dnd5e && id !== "all" && id !== "items") continue;
       const option = node("option", "", t(label));
       option.value = id;
       select.append(option);
@@ -204,6 +215,8 @@ export class FilterControls {
     this.checks = [];
     this.groups = [];
     this.ranges = [];
+    /** @type {{ input: HTMLInputElement, count: HTMLElement } | null} */
+    this.crUnknown = null;
     const schemeOptions = this.options[this.state.scheme];
     if (!schemeOptions) {
       this.body.append(node("p", "si-filter-help", t("Status.Waiting")));
@@ -245,7 +258,17 @@ export class FilterControls {
           row.append(label);
           this.ranges.push({ select, bound });
         }
-        details.append(row);
+        const label = node("label", "si-filter-choice");
+        const input = node("input");
+        input.type = "checkbox";
+        input.setAttribute("aria-label", t("Filter.UnknownCR"));
+        input.addEventListener("change", () => this.changeGroup(id, {
+          .../** @type {CrRange} */ (this.state.profiles[this.state.scheme][id]), unknown: input.checked
+        }));
+        const count = node("small", "si-option-count");
+        label.append(input, node("span", "", t("Filter.UnknownCR")), count);
+        details.append(row, label);
+        this.crUnknown = { input, count };
       } else {
         const actions = node("div", "si-group-actions");
         const count = node("span", "si-group-count");
@@ -297,9 +320,10 @@ export class FilterControls {
             const all = !group.optional && selected.size === values.length && values.every(value => selected.has(value));
             this.changeGroup(id, all ? null : [...selected]);
           });
-          label.append(input, node("span", "", option.label));
+          const counter = node("small", "si-option-count", String(option.count));
+          label.append(input, node("span", "", option.label), counter);
           choices.append(label);
-          this.checks.push({ id, option, input, label });
+          this.checks.push({ id, option, input, label, counter });
         }
         if (!choices.childElementCount) choices.append(node("span", "si-filter-help", t("Filter.NoOptions")));
         details.append(choices);
@@ -336,16 +360,39 @@ export class FilterControls {
     this.updateState();
     this.onChange(this.state);
   }
+  /** Patch counts in place; selecting a checkbox must not replace the focused control.
+   * @param {import('../../types/slow-insert.d.ts').FacetCounts} counts */
+  updateCounts(counts) {
+    for (const {id, option, label, input, counter} of this.checks) {
+      const count = counts.get(id)?.get(option.value) ?? 0;
+      counter.textContent = String(count);
+      label.title = t("Filter.OptionHint", { title: option.title, count });
+      input.setAttribute("aria-description", label.title);
+    }
+    if (this.crUnknown) {
+      const count = counts.get("cr")?.get("unknown") ?? 0;
+      this.crUnknown.count.textContent = String(count);
+      this.crUnknown.input.setAttribute("aria-description", t("Filter.OptionHint", {title:t("Filter.UnknownCR"),count}));
+    }
+    for (const {select} of this.ranges) for (const option of select.options) {
+      if (option.value) option.textContent = t("Filter.ValueCount", {value: crLabel(option.value), count: counts.get("cr")?.get(option.value) ?? 0});
+    }
+  }
+
   updateState() {
     this.externalToggle.checked = this.state.includeExternal;
     this.externalState.textContent = t(this.state.includeExternal ? "Filter.ExternalIncluded" : "Filter.ExternalHidden");
+    this.rulesSwitch.input.checked = this.state.hideRevised;
+    this.rulesSwitch.state.textContent = t(this.state.hideRevised ? "Filter.ExternalHidden" : "Filter.ExternalIncluded");
     const active = activeFilters(this.state);
     const toggleLabel = t(this.expanded ? "Filter.Hide" : "Filter.Show");
     this.toggle.textContent = active.length ? t("Filter.ToggleCount", { label: toggleLabel, count: active.length }) : toggleLabel;
     this.toggle.setAttribute("aria-label", this.toggle.textContent);
     this.reset.disabled = !active.length;
-    this.active.hidden = !active.length;
-    this.active.replaceChildren();
+    for (const root of [this.active, this.resultActive]) {
+      root.hidden = !active.length;
+      root.replaceChildren();
+    }
     const profile = this.state.profiles[this.state.scheme];
     for (const { id, option, input, label } of this.checks ?? []) {
       const selected = /** @type {string[] | null} */ (profile[id]);
@@ -360,23 +407,36 @@ export class FilterControls {
       const range = /** @type {CrRange} */ (profile.cr);
       select.value = range[bound] === null ? "" : String(range[bound]);
     }
+    if (this.crUnknown) this.crUnknown.input.checked = /** @type {CrRange} */ (profile.cr).unknown === true;
     for (const { group, selected } of active) {
       const config = GROUPS[group];
-      let value;
-      if (config.range) {
+      const global = group === "hideRevised" || group === "hideExternal";
+      const title = global ? t(group === "hideRevised" ? "Filter.HideRevised" : "Filter.HideExternal") : t(config.label);
+      let value = "";
+      if (config?.range) {
         const range = /** @type {CrRange} */ (selected);
-        value = `${range.min === null ? t("Filter.Unlimited") : crLabel(range.min)}–${range.max === null ? t("Filter.Unlimited") : crLabel(range.max)}`;
-      } else {
+        const bounds = range.min === null && range.max === null ? "" :
+          `${range.min === null ? t("Filter.Unlimited") : crLabel(range.min)}–${range.max === null ? t("Filter.Unlimited") : crLabel(range.max)}`;
+        value = [bounds, range.unknown && t("Unknown")].filter(Boolean).join(" / ");
+      } else if (!global) {
         const list = /** @type {string[]} */ (selected);
-        value = list.length ? t("Filter.SelectedCount", { count: list.length }) : t("Filter.NoneSelected");
+        value = list.length === 1 ? this.options[this.state.scheme]?.[group]?.find(o => o.value === list[0])?.label ?? list[0]
+          : t(list.length ? "Filter.SelectedCount" : "Filter.NoneSelected", { count: list.length });
       }
-      const chip = button("si-filter-active-chip", t("Filter.ActiveChip", { group: t(config.label), value }));
-      chip.setAttribute("aria-label", t("Filter.ResetGroup", { group: t(config.label) }));
-      chip.addEventListener("click", () => {
-        this.changeGroup(group, config.range ? { min: null, max: null } : config.optional ? [] : null);
-        (this.focusTarget ?? this.toggle).focus();
-      });
-      this.active.append(chip);
+      for (const root of [this.active, this.resultActive]) {
+        const chip = button("si-filter-active-chip", global ? `${title} ×` : t("Filter.ActiveChip", { group: title, value }));
+        chip.dataset.condition = group;
+        chip.setAttribute("aria-label", t("Filter.ResetGroup", { group: title }));
+        chip.addEventListener("click", () => {
+          if (global) {
+            this.state = group === "hideRevised" ? {...this.state, hideRevised: false} : {...this.state, includeExternal: true};
+            this.updateState();
+            this.onChange(this.state);
+          } else this.changeGroup(group, config.range ? { min: null, max: null } : config.optional ? [] : null);
+          (root === this.resultActive ? this.resultFocus : this.focusTarget ?? this.toggle)?.focus();
+        });
+        root.append(chip);
+      }
     }
   }
 }

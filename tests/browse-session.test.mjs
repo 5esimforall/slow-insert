@@ -18,7 +18,7 @@ function fixture(rows = groupingFixture().rows) {
     }
   };
   const options = { query: '', filters: setScheme(normalizeFilters(), 'spells'), sorting: normalizeSorting(),
-    grouping: normalizeGrouping(), snapshot: calculateGrouping(rows, {}, normalizeGrouping(), { includeRisk: true }), hideRevised: false };
+    grouping: normalizeGrouping(), snapshot: calculateGrouping(rows, {}, normalizeGrouping(), { includeRisk: true }) };
   const session = new BrowseSession(index, {onCatalog: catalog => catalogs.push(catalog),
     groupingCatalog: current => buildGroupingCatalog(current, {}, options.snapshot)});
   return { session, index, calls, catalogs, options };
@@ -30,7 +30,7 @@ test('session filters members before representative selection and keeps the orig
   const key = f.options.snapshot.records[preferred.uuid].key;
   f.options.grouping.pins[key] = preferred.uuid;
   // Obtain the stable key from the same source catalog used by controls.
-  const catalog = f.session.ensureCatalog({ hideRevised: false, snapshot: f.options.snapshot, preferences: f.options.grouping });
+  const catalog = f.session.ensureCatalog();
   const sourceKey = catalog.dataCache.get(f.index.rows[1].item).values.source[0];
   f.options.filters = setGroup(f.options.filters, 'source', [sourceKey]);
   const page = f.session.search(f.options);
@@ -41,19 +41,35 @@ test('session filters members before representative selection and keeps the orig
   assert.deepEqual(page.groups[0].members.map(e => e.uuid), [f.index.rows[1].item.uuid]);
 });
 
-test('session uses the entire permitted index for grouping but applies rule visibility to results and options', () => {
+test('the removable rules condition counts distinct query / facet matches, including zero results, without rebuilding', () => {
   const f = fixture();
-  f.options.hideRevised = true;
-  let page = f.session.search(f.options);
+  f.options.filters.hideRevised = true;
+  const full = f.session.ensureCatalog();
+  const run = (changes={}) => f.session.search({...f.options, ...changes});
+  let page = run();
   assert.ok(page.groups.every(group => group.rules !== '2024'));
-  assert.equal(f.session.catalog.grouping.entries.size, 6);
-  assert.equal(f.session.catalog.grouping.changed, 0);
-  assert.equal(f.session.catalog.dataCache.has(f.index.rows[2].item), false);
-  const removedUuid = f.index.rows[1].item.uuid;
-  f.index.rows = f.index.rows.filter(row => row.item.uuid !== removedUuid);
-  f.session.invalidate();
-  page = f.session.search(f.options);
-  assert.ok(page.groups.flatMap(g => g.members).every(e => e.uuid !== removedUuid));
+  assert.equal(full.dataCache.has(f.index.rows[2].item),true);
+  assert.deepEqual([page.rawCount,page.revisedExcluded],[4,2]);
+  assert.equal(page.facetCounts.get("level").get("4"),4);
+  assert.equal(run({query:'Conjure'}).revisedExcluded,0);
+  const bySource = setGroup(f.options.filters,"source",["book:phb24"]);
+  page = run({filters:bySource});
+  assert.deepEqual([page.rawCount,page.revisedExcluded],[0,1]);
+  page = run({filters:{...bySource,hideRevised:false}});
+  assert.deepEqual([page.rawCount,page.revisedExcluded],[1,null]);
+  assert.equal(page.groups[0].representative.result.item,f.index.rows[2].item);
+  assert.equal(f.session.catalog,full);
+  assert.equal(run({filters:{...f.options.filters,hideRevised:false}}).rawCount,6);
+});
+test('unknown and conflicting generations survive hiding 2024; counts exclude revoked and out-of-scope hits', () => {
+  const rows=[spell('known',{system:{source:{book:"PHB 2024"}}}),spell('unknown',{system:{source:{}}}),
+    spell('conflict',{system:{source:{book:"PHB 2014",rules:"2024"}}}),spell('private',{system:{source:{rules:"2024"}}}),
+    spell('pc',{documentType:"Actor",subType:"character",system:{source:{rules:"2024"}}})];
+  const f=fixture(rows);
+  f.session.groupingCatalog=current=>buildGroupingCatalog(current.filter(r=>r!==rows[3]),{});
+  const page=f.session.search({...f.options,filters:{...f.options.filters,hideRevised:true}});
+  assert.deepEqual(page.groups.map(g=>g.representative.result.item.uuid).sort(),[rows[1].item.uuid,rows[2].item.uuid].sort());
+  assert.equal(page.revisedExcluded,1);
 });
 
 test('session invalidation rebuilds metadata without silently recalculating applied membership', () => {

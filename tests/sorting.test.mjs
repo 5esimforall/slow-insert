@@ -6,6 +6,9 @@ const entry=(id,name,values={},extra={})=>({key:id,members:[],representative:{uu
 const profile=(keys,extra={})=>({mode:'manual',keys:keys.map(([field,direction='asc'])=>({field,direction})),nameOrder:'local',...extra});
 const sort=(groups,p,extra={})=>sortGroups(groups,{profile:p,scheme:'spells',query:'',dataFor:i=>i.data,environment:language('en'),...extra});
 const ids=rows=>rows.map(g=>g.key);
+const named=(id,display,identifier)=>{
+ const group=entry(id,display);group.representative.evidence={identifier};return group;
+};
 test('default auto profiles are independent and malformed input is sanitized',()=>{
  const a=normalizeSorting();assert.deepEqual(effectiveSort(a.profiles.spells,'spells',''),[{field:'level',direction:'asc'}]);
  for(const s of Object.keys(SORT_FIELDS))assert.equal(a.profiles[s].mode,'auto');
@@ -48,9 +51,9 @@ test('relevance preserves upstream grouped rank, including alias-only matches; b
  assert.deepEqual(ids(sort(rows,profile([['relevance']]))),['a','b','z']);
 });
 test('numeric name ordering and optional English titles do not fabricate translations',()=>{
- const rows=[entry('a','咒语 10 Spell 10'),entry('b','咒语 2 Spell 2')];
+ const rows=[named('a','咒语 10 Spell 10','spell-10'),named('b','咒语 2 Spell 2','spell-2')];
  assert.deepEqual(ids(sort(rows,profile([['name']],{nameOrder:'english'}))),['b','a']);
- const mixed=[entry('a','阿尔法 Zulu'),entry('b','泽塔 Alpha')];
+ const mixed=[named('a','阿尔法 Zulu','zulu'),named('b','泽塔 Alpha','alpha')];
  assert.deepEqual(ids(sort(mixed,profile([['name']],{nameOrder:'english'}))),['b','a']);
  assert.deepEqual(ids(sort(mixed,profile([['name']]),{environment:language('cn')})),['a','b']);
  assert.equal(sort([entry('x','仅有中文')],profile([['name']],{nameOrder:'english'})).length,1);
@@ -77,10 +80,25 @@ test('sort labels and values are localized and match visible rule metadata',()=>
  assert.match(sortValueLabel('rarity',{}, {values:{rarity:['legendary']}},language('en')),/Legendary/);
 });
 test('English-title sorting handles prefix and suffix bilingual names',()=>{
- const rows=[entry('a','Zulu（阿尔法）'),entry('b','泽塔 Alpha')];
+ const rows=[named('a','Zulu（阿尔法）','zulu'),named('b','泽塔 Alpha','alpha')];
  assert.deepEqual(ids(sort(rows,profile([['name']],{nameOrder:'english'}))),['b','a']);
 });
 test('variable rarity remains labeled accurately even though it sorts with non-numeric values',()=>{
  assert.equal(sortValue('rarity',{}, {values:{rarity:['varies']}},language('en')),null);
  assert.equal(sortValueLabel('rarity',{}, {values:{rarity:['varies']}},language('en')),dictionaries.en['SLOWINSERT.Option.rarity.varies']);
+});
+test('English name order uses a real original, puts missing or conflicting originals last, and never ranks a fragment as a title',()=>{
+ const group=(id,name,original,conflict=false)=>{
+   const g=entry(id,name);
+   g.representative.names=original?[name,original]:[name];
+   g.representative.evidence={englishNameConflict:conflict};
+   return g;
+ };
+ const rows=[group('mixed','法术 A 只有 B'),group('verified','有原名','Zulu'),
+   group('conflict','有冲突','Alpha',true),group('eng','Beta','Beta')];
+ for (const direction of ['asc','desc']) {
+   const values=ids(sort(rows,profile([['name',direction]],{nameOrder:'english'})));
+   assert.deepEqual(values.slice(0,2),direction==='asc'?['eng','verified']:['verified','eng']);
+   assert.deepEqual(new Set(values.slice(2)),new Set(['mixed','conflict']));
+ }
 });

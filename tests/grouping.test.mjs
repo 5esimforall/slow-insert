@@ -210,3 +210,12 @@ test('reviewed class features collapse through the public grouping consumer with
  assert.deepEqual(output.groups[0].members.map(e=>e.result.item.name).sort(),features.map(e=>e.item.name).sort());
  assert.deepEqual(output.groups[0].members.map(e=>e.uuid).sort(),features.map(e=>e.item.uuid).sort());
 });
+
+test('a stale hidden preference is not a membership filter; the matched family and copies remain accessible',()=>{
+ const {rows,environment}=groupingFixture(),cat=catalog(rows,environment),uuid=rows[1].item.uuid;
+ for (const enabled of [true,false]){
+   const preferences=normalizeGrouping({version:2,enabled,hidden:[uuid]});
+   assert.deepEqual(groupSearchResults(rows,cat,{preferences}).groups.flatMap(g=>g.members.map(m=>m.uuid)).sort(),
+     rows.map(r=>r.item.uuid).sort());
+ }
+});

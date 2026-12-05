@@ -166,6 +166,10 @@
     ['Unsafe <img src=x onerror="window.pwned=true">', '<img src=x onerror="window.pwned=true">', ""],
     ["剑 / Sword", "玩家手册", "2024"]
   ];
+  window.dnd5e = {registry:{spellLists:{forSpell(uuid) {
+    return ["Compendium.fixture.spells.Item.item1","Compendium.fixture.spells.Item.item3"].includes(uuid)
+      ? [{metadata:{type:"class", identifier:"wizard"}}] : [];
+  }}}};
   const items = rows.map(([name, book, rules], i) => ({
     name, uuid: `Compendium.fixture.spells.Item.item${i}`, package: "fixture.spells",
     documentType: "Item", subType: i === 7 ? "weapon" : "spell", img: icon,

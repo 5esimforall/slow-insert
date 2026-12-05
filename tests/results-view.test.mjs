@@ -82,7 +82,7 @@ test('players retain expansion and personal pins but have no identity-exclusion 
   assert.deepEqual(actions(),['expand','pin','pin','inspect']);
 });
 
-test('GM identity warnings use shared Truesight localization rather than a consumer-owned copy', t => {
+test('Missing identity evidence uses shared Truesight localization rather than a consumer-owned copy', t => {
   const before={document:globalThis.document,game:globalThis.game};t.after(()=>Object.assign(globalThis,before));
   const element=()=>({children:[],dataset:{},setAttribute(){},addEventListener(){},append(...children){this.children.push(...children);}});
   globalThis.document={createElement:element};globalThis.game={user:{isGM:true},i18n:{localize:k=>k}};
@@ -95,7 +95,20 @@ test('GM identity warnings use shared Truesight localization rather than a consu
   const descendants=n=>[n,...n.children.flatMap(descendants)];
   assert.equal(descendants(row).find(n=>n.className==='si-warning').textContent,'SHARED OWNER DIAGNOSTIC');
   game.user.isGM=false;
+  assert.equal(descendants(view.renderRow(entry,group,environment)).find(n=>n.className==='si-warning').textContent,'SHARED OWNER DIAGNOSTIC');
+  entry.warning='excluded';
   assert.equal(descendants(view.renderRow(entry,group,environment)).some(n=>n.className==='si-warning'),false);
+  entry.evidence={identityWarning:'owner-context'};
+  assert.deepEqual(descendants(view.renderRow(entry,group,environment)).filter(n=>n.className==='si-warning').map(n=>n.textContent),['SHARED OWNER DIAGNOSTIC']);
+});
+
+test('unavailable search also clears facet choices from the previous permission projection',()=>{
+  const panel={session:{page:{},catalog:{},clear(){this.page=null;},invalidate(){this.catalog=null;}},
+    filterControls:{options:{privateBook:1},setOptions(value){this.options=value;}},
+    view:{rows:['old'],clear(){this.rows=[];}},status:{}};
+  SlowInsertPanel.prototype.clearResults.call(panel,'unavailable');
+  assert.deepEqual([panel.session.page,panel.session.catalog,panel.filterControls.options,panel.view.rows,panel.status.textContent],
+    [null,null,{},[],'unavailable']);
 });
 
 test('inspect opens Truesight with a stable member context without refreshing or saving browsing state', async t => {
@@ -118,4 +131,33 @@ test('inspect opens Truesight with a stable member context without refreshing or
   const error=console.error;console.error=()=>{};t.after(()=>console.error=error);
   await SlowInsertPanel.prototype.onGroupAction.call(panel,control);
   assert.equal(control.disabled,false);assert.deepEqual(warnings,['SLOWINSERT.Grouping.OpenFailed']);
+});
+
+test('results keep each display spelling and label absent or conflicting language evidence on the actual row', t=>{
+  const before={document:globalThis.document,game:globalThis.game};t.after(()=>Object.assign(globalThis,before));
+  const element=()=>({children:[],dataset:{},setAttribute(){},addEventListener(){},append(...children){this.children.push(...children);}});
+  globalThis.document={createElement:element};globalThis.game={i18n:{localize:k=>k}};
+  const view=new ResultsView({list:element(),input:element(),idPrefix:'test'});
+  const descendants=n=>[n,...n.children.flatMap(descendants)];
+  const render=(name,names=[],evidence={},extra={})=>{
+    const item={uuid:'Item.ex',name,documentType:'Item',subType:'feat',...extra};
+    const e={uuid:item.uuid,result:{item},names,evidence};
+    view.context={environment:{},dataFor:()=>null,typeLabels:{},sortKeys:[]};
+    const parts=descendants(view.renderRow(e,{representative:e,members:[e]},{}));
+    assert.equal(view.results.at(-1).item,item);
+    return [parts.find(n=>n.className==='si-name').textContent,parts.find(n=>n.className==='si-evidence-note')?.textContent];
+  };
+  assert.deepEqual(render('Fireball',[],{englishKey:'fireball'}),['Fireball','SLOWINSERT.Panel.MissingChinese']);
+  assert.deepEqual(render('Fireball',['Fireball','Fireball']),['Fireball','SLOWINSERT.Panel.MissingChinese']);
+  assert.deepEqual(render('Boule de feu'),['Boule de feu','SLOWINSERT.Panel.MissingChinese · SLOWINSERT.Panel.MissingEnglish']);
+  assert.deepEqual(render('火球术'),['火球术','SLOWINSERT.Panel.MissingEnglish']);
+  assert.deepEqual(render('火球术',['火球术','Fireball']),['火球术','Fireball']);
+  assert.deepEqual(render('火球术',[],{},{flags:{babele:{originalName:'Fireball'}}}),['火球术','Fireball']);
+  assert.deepEqual(render('火球术',['火球术','First'],{},{originalName:'Second'}),['火球术','SLOWINSERT.Panel.ConflictingEnglish']);
+  assert.deepEqual(render('火球术（Fireball）',[],{identifier:'fireball'}),['火球术（Fireball）',undefined]);
+  assert.deepEqual(render('火球术（PHB）',[],{identifier:'fireball'}),['火球术（PHB）','SLOWINSERT.Panel.MissingEnglish']);
+  assert.deepEqual(render('火A球B术'),['火A球B术','SLOWINSERT.Panel.MissingEnglish']);
+  assert.deepEqual(render('伤害（2d6）'),['伤害（2d6）','SLOWINSERT.Panel.MissingEnglish']);
+  assert.deepEqual(render('火球术',['火球术','First'],{englishNameConflict:true}),['火球术','SLOWINSERT.Panel.ConflictingEnglish']);
+  assert.deepEqual(render(''),['SLOWINSERT.Panel.Unnamed','SLOWINSERT.Panel.MissingChinese · SLOWINSERT.Panel.MissingEnglish']);
 });

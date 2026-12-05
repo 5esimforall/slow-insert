@@ -17,6 +17,13 @@ export async function runFilterBrowserChecks() {
   check(panel.root.querySelector('.si-scheme').value === 'spells' && rows().length === 100,
     'sidebar and auxiliary-window schemes stay synchronized');
   await query(panel, 'fire', 6);
+  controls.rulesSwitch.input.click();
+  const chip = controls.resultActive.querySelector('[data-condition="hideRevised"]');
+  check(rows().length === 4 && panel.session.page.revisedExcluded === 2 && /2/.test(panel.status.textContent)
+    && chip?.isConnected, 'active rules filter and excluded UUID count are visible beside the results');
+  chip.click();
+  check(rows().length === 6 && !controls.rulesSwitch.input.checked && document.activeElement === panel.input,
+    'removing only the rules chip restores 2024 matches and keyboard focus');
   clear('level');
   check(rows().length === 0, 'empty ordinary selection rejects all results');
   choose('level', '0');
@@ -26,7 +33,9 @@ export async function runFilterBrowserChecks() {
   clear('source'); choose('source', 'book:phb24');
   check(rows().length === 2 && rows().every(row => row.textContent.includes("PHB'24")), 'different groups use AND and distinguish editions');
   clear('classes'); choose('classes', 'wizard');
-  check(rows().length === 2, 'class matching uses exact names and publication evidence');
+  check(rows().length === 2, 'class matching retains system UUID memberships');
+  clear('classes'); choose('classes', 'sorcerer');
+  check(rows().length === 2, 'a confirmed reference class absent from the system lists remains selectable and returns both matching spells');
   controls.reset.click();
   check(rows().length === 6 && panel.input.value === 'fire', 'reset restores the profile without clearing search');
   choose('special', 'ritual');
@@ -63,6 +72,10 @@ export async function runFilterBrowserChecks() {
   ui.sidebar.changeTab('slowinsert');
   scheme('monsters');
   check(rows().length === 5 && rows().every(row => !row.textContent.includes('Player character')), 'monster scheme excludes player characters');
+  controls.crUnknown.input.click();
+  check(rows().length === 1 && rows()[0].textContent.includes('Unknown creature') && controls.crUnknown.count.textContent === '1',
+    'unknown CR has a counted, independently selectable option');
+  controls.resultActive.querySelector('[data-condition="cr"]').click();
   const selects = controls.drawer.querySelectorAll('.si-cr-range select');
   change(selects[0], '0.125'); change(selects[1], '0.5');
   check(rows().length === 1 && rows()[0].textContent.includes('Scout'), 'fractional CR range compares numerically');

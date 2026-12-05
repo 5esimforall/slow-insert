@@ -4,6 +4,8 @@
 
 项目根目录：`/Users/arctic/Arc/fvtt/projects/slow-insert`。
 
+首次打开的「全部条目」显示可访问的 Item 和 NPC Actor，包括外部来源和缺字段的条目；已有用户保留上次的方案与条件。结果区列出可逐项移除的条件；隐藏 2024 时同时报告排除条目数。名称与字段缺失如何标记，见[使用说明](module/README.md#数据映射与未知值)。
+
 ## 目录职责
 
 - [模块源码与使用说明](/Users/arctic/Arc/fvtt/projects/slow-insert/module/README.md)：可安装模块内容，包括清单、脚本、样式、本地化和分类数据。
@@ -78,7 +80,8 @@ node --import ./tools/register-dependencies.mjs tools/analyze-dedup-audit.mjs ou
 | --- | --- |
 | `panel.mjs` | 装配控件与宿主，协调刷新、客户端偏好、打开和拖放 |
 | `quick-insert-index.mjs` | 适配 Foundry／Quick Insert，管理索引钩子、启动、超时、恢复与清理 |
-| `browse-session.mjs` | 管理派生目录缓存和分页，执行筛选、别名补全、共享成员映射及整体排序 |
+| `browse-session.mjs` | 管理派生目录缓存和分页，按查询与已确认的同组名称收集成员，计算筛选、选项数量及整体排序 |
+| `reference.mjs` | 将已确认书目、完整英文原名和条目类别对应到唯一速查表记录；提供分类资料，不参与归组 |
 | `results-view.mjs` | 渲染结果与成员，管理行映射、选中和展开状态；接收明确的渲染上下文 |
 
 索引完成以 Quick Insert 完成事件为准；文档更新在其索引钩子结束后合并刷新。查询先筛选成员，再选择组代表、整体排序；开启诊断折叠时按已筛选成员的诊断状态分区，两部分分别分批渲染。结果视图不重选代表，打开和拖放使用视图所记录的原条目。归组控件通过 Truesight 公共 API 打开管理窗口并定位成员所在的完整归组，不访问面板内部审核状态。
@@ -101,7 +104,7 @@ node --import ./tools/register-dependencies.mjs tools/analyze-dedup-audit.mjs ou
 
 ### 刷新生命周期浏览器回归
 
-访问 `tests/fixture.html?grouping`（中文加 `&lang=cn`）并点击 **Run browser checks**，额外执行 `tests/truesight-refresh-browser-checks.js`。覆盖状态查询零扫描、缓存复用、无关更新保留预览、普通改名与焦点保留、风险改名及身份更新作废预览、权限撤回和旧预览拒绝。此测试只运行在合成夹具，结束后恢复修改过的名称、学派及可见性并关闭审核窗口。
+访问 `tests/fixture.html?grouping`（中文加 `&lang=cn`）并点击 **Run browser checks**，额外执行 `tests/truesight-refresh-browser-checks.js`。覆盖状态查询零扫描、缓存复用、无关更新保留预览、纯图片更新与焦点保留、作为身份依据的改名及身份字段更新作废预览、权限撤回和旧预览拒绝。此测试只运行在合成夹具，结束后恢复修改过的名称、学派及可见性并关闭审核窗口。
 
 ### 归组检查浏览器回归
 

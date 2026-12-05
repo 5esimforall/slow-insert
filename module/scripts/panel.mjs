@@ -14,7 +14,7 @@ import { documentDragData } from "./source.mjs";
 import { SCHEMES, activeFilters, normalizeFilters, setScheme } from "./filters.mjs";
 import { FilterControls, createFilterSwitch } from "./filter-controls.mjs";
 import { normalizeGrouping, reconcilePins } from "./grouping.mjs";
-import { hidesRevisedContent, RULES_CHANGED } from "./rules-visibility.mjs";
+import { initialHideRevised } from "./rules-visibility.mjs";
 
 /**
  * @typedef {import('../../types/slow-insert.d.ts').BrowsePosition} BrowsePosition
@@ -68,7 +68,7 @@ export class SlowInsertPanel {
     this.events = new AbortController();
     /** @type {Array<[Hooks.HookName, number]>} */
     this.hooks = [];
-    this.filters = normalizeFilters(game.settings?.get(MODULE_ID, "filters"));
+    this.filters = normalizeFilters(game.settings?.get(MODULE_ID, "filters"), initialHideRevised(game, MODULE_ID));
     this.sorting = normalizeSorting(game.settings?.get(MODULE_ID, "sorting"));
     this.grouping = normalizeGrouping(game.settings?.get(MODULE_ID, preferenceSettingKey(game.world, game.user?.id ?? game.userId)));
     this.browsePosition = /** @type {BrowsePosition} */ (game.settings?.get(MODULE_ID, "browsePosition") ?? {});
@@ -76,7 +76,7 @@ export class SlowInsertPanel {
     this.collapseDiagnostics = game.settings?.get(MODULE_ID, "collapseDiagnostics") === true;
     this.diagnosticsExpanded = false;
     this.dnd5e = game.system?.id === "dnd5e";
-    if (!this.dnd5e) this.filters = setScheme(this.filters, "items");
+    if (!this.dnd5e) this.filters = { ...setScheme(this.filters, this.filters.scheme === "items" ? "items" : "all"), hideRevised: false };
     /** @type {ReturnType<typeof setTimeout> | undefined} */
     this.searchTimer = undefined;
     /** @type {string | undefined} */
@@ -212,7 +212,7 @@ export class SlowInsertPanel {
       }
     });
 
-    if (this.dnd5e) header.insertBefore(this.filterControls.createSchemeSelect(), this.reindexButton);
+    header.insertBefore(this.filterControls.createSchemeSelect(), this.reindexButton);
     this.filterControls.drawer.id = `${this.idPrefix}-filters`;
     this.filterControls.toggle.setAttribute("aria-controls", this.filterControls.drawer.id);
 
@@ -254,7 +254,8 @@ export class SlowInsertPanel {
     this.list.setAttribute("aria-label", t("Panel.ResultsLabel"));
     this.view = new ResultsView({ list: this.list, input: this.input, idPrefix: this.idPrefix });
 
-    this.searchContent.append(header, searchRow, this.status, this.list);
+    this.filterControls.resultFocus = this.input;
+    this.searchContent.append(header, searchRow, this.filterControls.resultActive, this.status, this.list);
     this.root.append(this.searchInWindow ? this.browseContent : this.searchContent);
     this.updateLayoutControls();
     sidebarHost.content.append(this.root);
@@ -301,11 +302,6 @@ export class SlowInsertPanel {
     })]);
     this.hooks.push(["slowInsertPreferencesChanged", Hooks.on("slowInsertPreferencesChanged", value => {
       this.grouping = normalizeGrouping(value); this.session.invalidate(); this.refresh();
-    })]);
-    this.hooks.push([RULES_CHANGED, Hooks.on(RULES_CHANGED, () => {
-      this.session.invalidate();
-      this.session.clear();
-      this.refresh();
     })]);
     this.hooks.push(["slowInsertDiagnosticsChanged", Hooks.on("slowInsertDiagnosticsChanged", enabled => {
       if (this.collapseDiagnostics === enabled) return;
@@ -425,7 +421,7 @@ export class SlowInsertPanel {
   updateBrowseSummary() {
     const count = activeFilters(this.filters).length;
     const custom = this.sorting.profiles[this.filters.scheme].mode === "manual";
-    this.browseButton?.classList.toggle("si-browse-active", count > 0 || custom || this.filters.includeExternal || !this.grouping.enabled || !this.collapseDiagnostics);
+    this.browseButton?.classList.toggle("si-browse-active", count > 0 || custom || !this.grouping.enabled || this.collapseDiagnostics);
     if (this.browseSummary) this.browseSummary.textContent = t("Browse.Summary", {
       scheme: t(SCHEMES[this.filters.scheme].label), count
     });
@@ -562,6 +558,8 @@ export class SlowInsertPanel {
   /** @param {string} message */
   clearResults(message) {
     this.session.clear();
+    this.session.invalidate();
+    this.filterControls.setOptions({});
     this.view.clear();
     this.status.textContent = message;
   }
@@ -591,8 +589,8 @@ export class SlowInsertPanel {
     try {
       const page = this.session.search({ query, filters: this.filters, sorting: this.sorting,
         grouping: this.grouping, collapseDiagnostics: this.collapseDiagnostics,
-        diagnosticsExpanded: this.diagnosticsExpanded,
-        hideRevised: hidesRevisedContent(game, MODULE_ID), preservePage });
+        diagnosticsExpanded: this.diagnosticsExpanded, preservePage });
+      this.filterControls.updateCounts(page.facetCounts);
       this.renderResults(page.groups.slice(0, page.shown), page.environment);
       this.updateResultCount();
       this.list.scrollTop = scrollTop;
@@ -613,6 +611,7 @@ export class SlowInsertPanel {
       count: page.shown + (page.diagnosticsExpanded ? page.diagnosticPageSize : 0), total,
       raw: page.rawCount, scheme: t(SCHEMES[page.scheme].label)
     }) : t("Status.NoResults");
+    if (page.revisedExcluded != null) this.status.textContent += ` · ${t("Rules.Excluded", { count: page.revisedExcluded })}`;
     if (diagnosticCount && !page.diagnosticsExpanded) this.status.textContent += ` · ${t("Diagnostics.HiddenCount", { count: diagnosticCount })}`;
   }
 

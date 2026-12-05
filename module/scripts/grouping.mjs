@@ -22,8 +22,7 @@ const normalName = value => text(value).normalize("NFKC").toLowerCase().replace(
 export function normalizeGrouping(value) {
   const saved=value?.version===2?value:{};
   const pins=Object.fromEntries(Object.entries(saved.pins??{}).filter(([key,uuid])=>key.length<500&&typeof uuid==="string"&&uuid.length<500).slice(0,5000));
-  const hidden=[...new Set((Array.isArray(saved.hidden)?saved.hidden:[]).filter((/** @type {unknown} */ id)=>typeof id==="string"&&id.length<500))];
-  return {version:2,enabled:saved.enabled!==false,pins,hidden};
+  return {version:2,enabled:saved.enabled!==false,pins};
 }
 
 /**
@@ -80,39 +79,60 @@ function prioritizeMembers(entries, key, preferences) {
     || a.uuid.localeCompare(b.uuid));
 }
 
+/** Complete query hits from original names and effective family membership.
+ * Only catalog members can seed/expand a family; absence is never permission.
+ * @param {readonly SearchResultWrapper[]} matches
+ * @param {BrowseCatalog} catalog
+ * @param {string} query
+ * @returns {BrowseCatalogEntry[]}
+ */
+export function matchingMembers(matches, catalog, query) {
+  /** @type {Map<string, BrowseCatalogEntry>} */
+  const hits = new Map();
+  for (const result of matches) {
+    const entry = catalog.entries.get(canonicalUuid(result.item));
+    if (entry) hits.set(entry.uuid, entry);
+  }
+  const needle = normalName(query);
+  if (needle) for (const entry of catalog.entries.values()) {
+    if ('names' in entry && entry.names.some(name => normalName(name).includes(needle))) hits.set(entry.uuid, entry);
+  }
+  const families = new Set([...hits.values()].map(entry => entry.key));
+  for (const key of families) if (key) {
+    for (const sibling of catalog.groups.get(key) ?? []) hits.set(sibling.uuid, sibling);
+  }
+  return [...hits.values()];
+}
+
+/** Choose representatives only from the members left by visible conditions.
+ * @param {BrowseCatalogEntry[]} entries @param {GroupingPreferences} preferences
+ * @returns {{ groups: GroupedResultSet[], rawCount: number }}
+ */
+export function groupMembers(entries, preferences) {
+  /** @type {Map<string, BrowseCatalogEntry[]>} */
+  const buckets = new Map();
+  for (const entry of entries) {
+    const key = (preferences.enabled && entry.key) || entry.uuid;
+    const bucket = buckets.get(key);
+    if (bucket) bucket.push(entry);
+    else buckets.set(key, [entry]);
+  }
+  const groups = [];
+  for (const [key, bucket] of buckets) {
+    const members = prioritizeMembers(bucket, key, preferences);
+    const representative = members[0];
+    groups.push({ key, members, representative,
+      kind: members.length > 1 ? representative.kind ?? null : null, rules: representative.rules,
+      warning: representative.warning, pinned: preferences.pins[key] === representative.uuid });
+  }
+  return {groups, rawCount: entries.length};
+}
+
 /**
  * @param {readonly SearchResultWrapper[]} matches
  * @param {BrowseCatalog} catalog
  * @param {{ preferences?: GroupingPreferences, accept?: (result: SearchResultWrapper) => boolean, query?: string }} [options]
- * @returns {{ groups: GroupedResultSet[], rawCount: number }}
  */
-export function groupSearchResults(matches,catalog,{preferences=normalizeGrouping(),accept=()=>true,query=""}={}) {
-  /** @type {BrowseCatalogEntry[]} */
-  const seeds=[];
-  /** @type {Set<string>} */
-  const seen=new Set();
-  /** @param {SearchResultWrapper} result */
-  const add=result=>{const id=canonicalUuid(result.item);if(!seen.has(id)&&accept(result)){seen.add(id);seeds.push(catalog.entries.get(id)??{result,uuid:id,key:null,warning:null,rules:null,tags:[],names:[]});}};
-  for(const result of matches)add(result);
-  // Exact substring aliases supplement QI's name search without fuzzy name joins.
-  const needle=normalName(query);
-  if(needle)for(const entry of catalog.entries.values())if('names' in entry && entry.names.some(name=>normalName(name).includes(needle)))add(entry.result);
-  // Showing copies changes presentation, not which family
-  // aliases matched. Keep the same permitted, filter-matching member set.
-  for(const entry of seeds)if(entry.key)for(const sibling of catalog.groups.get(entry.key)??[])add(sibling.result);
-  /** @type {GroupedResultSet[]} */
-  const output=[];
-  /** @type {Set<string>} */
-  const emitted=new Set();
-  for(const entry of seeds) {
-    const groupedKey=preferences.enabled&&entry.key?entry.key:null;
-    const key=groupedKey??entry.uuid;
-    if(emitted.has(key))continue;emitted.add(key);
-    const eligible=groupedKey?(catalog.groups.get(groupedKey)??[entry]).filter(e=>accept(e.result)):[entry];
-    const members=prioritizeMembers(eligible,key,preferences);
-    const preferred=members[0];
-    output.push({key,kind:members.length>1 && 'kind' in entry ? entry.kind ?? null : null,rules:'rules' in entry ? entry.rules ?? null : null,members,representative:preferred,
-      warning:entry.warning,pinned:preferences.pins[key]===preferred.uuid});
-  }
-  return {groups:output,rawCount:new Set(output.flatMap(g=>g.members.map(e=>e.uuid))).size};
+export function groupSearchResults(matches, catalog, {preferences=normalizeGrouping(), accept=()=>true, query=""}={}) {
+  return groupMembers(matchingMembers(matches, catalog, query).filter(entry => accept(entry.result)), preferences);
 }

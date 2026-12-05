@@ -4,7 +4,7 @@ export async function runTruesightRefreshChecks() {
   if (!globalThis.fixtureItems || !new URL(location.href).searchParams.has('grouping')) throw Error('Grouping browser fixture required');
   const {check, checks}=checker(), catalog=game.modules.get('truesight').api.catalog;
   const item=fixtureItems.find(item=>item.system?.identifier==='example-spell');
-  const before={name:item.name,school:item.system.school},pack=game.packs.get(item.package),visible=pack.visible;
+  const before={name:item.name,school:item.system.school,img:item.img},pack=game.packs.get(item.package),visible=pack.visible;
   const wasGM=game.user.isGM;
   let review;
 
@@ -29,9 +29,11 @@ export async function runTruesightRefreshChecks() {
     check(catalog.getStatus().generation===generation && fixtureState.calls.length===searches,'HP, spent resources and window preferences do not invalidate or scan');
     check(!button('UI.Apply').hidden,'unrelated updates retain the visible preview');
     const row=review.element.querySelector('.ts-row');row.focus();const selected=row.getAttribute('data-row-key');
-    item.name='Updated display';Hooks.callAll('updateItem',item,{name:item.name});await pause();await pause();
-    check(!button('UI.Apply').hidden,'ordinary rename retains the preview');
-    check(document.activeElement?.getAttribute('data-row-key')===selected,'ordinary rename retains keyboard focus on the selected row');
+    // The unmodified English title corroborates the identifier, so its rename is
+    // an identity event. Exercise a genuinely display-only update here.
+    item.img='data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22/%3E';Hooks.callAll('updateItem',item,{img:item.img});await pause();await pause();
+    check(!button('UI.Apply').hidden,'image-only update retains the preview');
+    check(document.activeElement?.getAttribute('data-row-key')===selected,'image-only update retains keyboard focus on the selected row');
     item.system.school='evo';Hooks.callAll('updateItem',item,{'system.school':'evo'});await pause();
     check(button('UI.Apply').hidden && review.element.querySelector('.ts-error').textContent,'identity change discards the preview and reports why');
     item.system.school=before.school;Hooks.callAll('updateItem',item,{'system.school':before.school});await pause();
@@ -44,7 +46,7 @@ export async function runTruesightRefreshChecks() {
     let rejected=false;try{await catalog.apply(stale.id);}catch(error){rejected=error.code==='preview-stale';}
     check(rejected,'permission change rejects a previously valid preview');
   } finally {
-    item.name=before.name;item.system.school=before.school;pack.visible=visible;
+    item.name=before.name;item.img=before.img;item.system.school=before.school;pack.visible=visible;
     Hooks.callAll('updateCompendium',pack,{ownership:{default:2}});
     await review?.close();
     game.user.isGM=wasGM;fixtureState.reconnect();

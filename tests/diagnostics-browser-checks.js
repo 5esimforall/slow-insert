@@ -32,13 +32,9 @@ export async function runDiagnosticsBrowserChecks() {
     panel.session.invalidate();
     panel.refresh();
     const control = panel.diagnosticsControl;
-    check(saved.preference === true && !control.input.checked && !panel.view.diagnosticBody?.children.length
-      && panel.view.diagnosticToggle?.getAttribute('aria-expanded') === 'false',
-      'expand diagnostics is off by default and diagnostics are collapsed at the bottom');
-    control.input.click();
-    check(game.settings.get('slow-insert', 'collapseDiagnostics') === false && control.input.checked
+    check(saved.preference === false && control.input.checked
       && panel.session.page.groups.length === 490 && !panel.view.diagnosticToggle,
-      'turning expand diagnostics on saves the preference and shows every result inline');
+      'diagnostics are inline by default; no warning silently removes a result');
     const baseline = panel.session.page.groups.map(group => group.key);
     control.input.click();
     check(game.settings.get('slow-insert', 'collapseDiagnostics') === true && !control.input.checked,
@@ -122,7 +118,7 @@ export async function runDiagnosticsBrowserChecks() {
       'players can use the same diagnostic disclosure without seeing analysis text');
     panel.view.diagnosticToggle.click();
     check(panel.view.diagnosticBody.querySelectorAll('.si-result').length === 100
-      && !panel.view.diagnosticBody.querySelector('.si-warning'), 'expanded player results still omit GM-only diagnostic reasons');
+      && panel.view.diagnosticBody.querySelector('.si-warning'), 'players also see missing resource evidence');
     const popout = await ui.slowinsert.renderPopout();
     check(popout.panel.collapseDiagnostics && !popout.panel.diagnosticsControl.input.checked,
       'fresh panel restores the saved collapsed preference for players');
