@@ -166,11 +166,11 @@ export class SlowInsertPanel {
   mount(sidebarHost) {
     this.sidebarHost = sidebarHost;
     this.idPrefix = sidebarHost.app.isPopout ? "slow-insert-popout" : "slow-insert";
-    this.root = element("aside", "slow-insert truesight-theme");
+    this.root = element("aside", "slow-insert bifrost-theme");
     this.root.id = sidebarHost.app.isPopout ? "slow-insert-popout-panel" : "slow-insert-panel";
     this.root.hidden = true;
     this.root.setAttribute("aria-label", "Slow Insert");
-    this.searchContent = element("div", "slow-insert truesight-theme si-search-content");
+    this.searchContent = element("div", "slow-insert bifrost-theme si-search-content");
     this.searchContent.setAttribute("aria-label", t("Panel.Label"));
 
     const header = element("header", "si-header");
@@ -320,7 +320,7 @@ export class SlowInsertPanel {
 
   buildBrowseContent() {
     const filters = this.filterControls, sorting = this.sortControls;
-    this.browseContent = element("div", "slow-insert truesight-theme si-browse-content");
+    this.browseContent = element("div", "slow-insert bifrost-theme si-browse-content");
     const top = element("header", "si-header");
     this.browseSummary = element("span", "si-browse-summary");
     this.browseSummary.setAttribute("role", "status");

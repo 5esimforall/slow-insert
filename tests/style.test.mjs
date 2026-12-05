@@ -3,31 +3,33 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 const css = readFileSync(new URL('../module/styles/slow-insert.css', import.meta.url), 'utf8');
 const view = readFileSync(new URL('../module/scripts/results-view.mjs', import.meta.url), 'utf8');
-test('surfaces consume the shared Truesight theme without a duplicate palette', () => {
-  assert.doesNotMatch(css, /--(?:si|ts)-[\w-]+\s*:|--qi[\w-]+/);
-  assert.match(css, /\.slow-insert \{[^}]*background: var\(--ts-bg\);/);
-  assert.match(css, /\.si-browse-window \{[^}]*background: var\(--ts-bg\);[^}]*border: 1px solid var\(--ts-border\);/);
-  assert.match(css, /\.si-browse-window \.window-header \{[^}]*background: var\(--ts-field\);/);
+test('surfaces consume the synced Bifrost theme without a duplicate palette', () => {
+  assert.doesNotMatch(css, /--(?:si|ts|bf)-[\w-]+\s*:|--qi[\w-]+|--ts-/);
+  assert.match(css, /\.slow-insert \{[^}]*background: var\(--bf-bg\);/);
+  assert.doesNotMatch(css, /\.si-browse-window \{|\.si-browse-window \.window-header/, 'window chrome comes from the shared theme');
   assert.match(css, /\.si-browse-window \.slow-insert \{ background: transparent; \}/);
+  const manifest = JSON.parse(readFileSync(new URL('../module/module.json', import.meta.url), 'utf8'));
+  assert.deepEqual(manifest.styles, ['styles/shared/theme.css', 'styles/slow-insert.css']);
+  assert.match(readFileSync(new URL('../module/styles/shared/theme.css', import.meta.url), 'utf8'), /^\/\* Generated from bifrost\/src\/theme\.css\. /);
   const panel = readFileSync(new URL('../module/scripts/panel.mjs', import.meta.url), 'utf8');
   for (const content of ['si-search-content', 'si-browse-content']) {
-    assert.ok(panel.includes(`slow-insert truesight-theme ${content}`));
+    assert.ok(panel.includes(`slow-insert bifrost-theme ${content}`));
   }
   const frame = readFileSync(new URL('../module/scripts/browse-window.mjs', import.meta.url), 'utf8');
-  assert.match(frame, /classes: \['si-browse-window', 'truesight-theme'\]/);
+  assert.match(frame, /classes: \['si-browse-window', 'bifrost-theme'\]/);
 });
 test('selected hover colors apply to standalone, grouped and expanded rows', () => {
-  assert.match(css, /\.si-result\[aria-selected="true"\]:hover \{ background: var\(--ts-selected-hover\); \}/);
+  assert.match(css, /\.si-result\[aria-selected="true"\]:hover \{ background: var\(--bf-selected-hover\); \}/);
   for (const row of ['si-member', 'si-group-heading']) {
-    assert.ok(css.includes(`.${row}:has(> .si-result[aria-selected="true"]):hover { background: var(--ts-selected-hover); }`));
+    assert.ok(css.includes(`.${row}:has(> .si-result[aria-selected="true"]):hover { background: var(--bf-selected-hover); }`));
     assert.ok(css.includes(`.${row} > .si-result:hover {`));
   }
 });
 test('semantic statuses consume the shared theme tokens', () => {
   for (const token of ['warning', 'danger', 'preferred']) {
-    assert.ok(css.includes(`color: var(--ts-${token});`));
+    assert.ok(css.includes(`color: var(--bf-${token});`));
   }
-  assert.match(css, /\.si-filter-switch input \{[^}]*background: var\(--ts-line\);/);
+  assert.match(css, /\.si-filter-switch input \{[^}]*background: var\(--bf-line\);/);
 });
 test('compact rows keep source and disclosure separate and expose truncated details', () => {
   assert.match(css, /\.si-type \{[^}]*white-space: nowrap;[^}]*text-overflow: ellipsis;/);

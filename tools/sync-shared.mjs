@@ -8,9 +8,11 @@ const root = fileURLToPath(new URL("../", import.meta.url));
 const sharedRepoRoot = resolve(root, "../bifrost");
 /** Bifrost modules this project uses. */
 const SHARED_FILES = Object.freeze(["scroll-feed.mjs"]);
+/** Bifrost stylesheets this project uses. */
+const SHARED_STYLES = Object.freeze(["theme.css"]);
 
 /**
- * Sync shared modules from sibling `bifrost` into `slow-insert`,
+ * Sync shared modules and stylesheets from sibling `bifrost` into `slow-insert`,
  * or verify parity when `check` is true. Skips cleanly in standalone checkouts.
  * @param {{ check?: boolean }} [options]
  */
@@ -26,6 +28,7 @@ export async function syncShared({ check = false } = {}) {
     sourceRoot: sharedRepoRoot,
     consumerRoot: root,
     files: SHARED_FILES,
+    styles: SHARED_STYLES,
     check,
   });
   return { skipped: false, ...res };

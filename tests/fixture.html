@@ -4,7 +4,7 @@
 <title>Slow Insert — browser test fixture</title>
 <link rel="icon" href="data:,">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="stylesheet" href="/truesight/theme.css">
+<link rel="stylesheet" href="/module/styles/shared/theme.css">
 <link rel="stylesheet" href="/module/styles/slow-insert.css">
 <link rel="stylesheet" href="/truesight/styles.css">
 <style>
@@ -106,7 +106,7 @@
     constructor(options={}) {this.options={...this.constructor.DEFAULT_OPTIONS,...options};this.position={...this.constructor.DEFAULT_OPTIONS.position,...options.position};this.id=options.id??crypto.randomUUID();this.hasFrame=true;}
     async render(options={}) {
       const first=!this.rendered;
-      if(first){this.element=document.createElement('section');this.element.className=(this.constructor.DEFAULT_OPTIONS.classes??[]).join(' ');this.element.classList.add('fixture-window');
+      if(first){this.element=document.createElement('section');this.element.className=(this.constructor.DEFAULT_OPTIONS.classes??[]).join(' ');this.element.classList.add('application','fixture-window');
         const header=document.createElement('header'),title=document.createElement('strong'),close=document.createElement('button');
         header.className='window-header';title.className='window-title';title.textContent=this.options.window?.title??'';close.textContent='×';close.setAttribute('aria-label','Close window');close.onclick=()=>this.close();header.append(title,close);this.element.append(header);
         this.content=document.createElement('div');this.content.className='window-content';this.element.append(this.content);document.body.append(this.element);foundry.applications.instances.set(this.id,this);}
