@@ -53,13 +53,16 @@ test('variant count is not repeated in result subtitles', () => {
   }
 });
 
-test('native selects share an inset chevron and reserve space for it', () => {
-  assert.match(css, /\.slow-insert select\.si-scheme,\s*\.slow-insert select\.si-sort-select,\s*\.slow-insert \.si-cr-range select \{\s*appearance: none;/);
-  assert.match(css, /padding-right: 30px;/);
-  assert.match(css, /background-position: right 10px center;/);
-  assert.match(css, /background-size: 12px 8px;/);
-  assert.match(css, /stroke-linecap='round'/);
-  assert.match(css, /@media \(forced-colors: active\)/);
+test('native selects inherit the shared inset chevron and reserve space for it', () => {
+  const theme = readFileSync(new URL('../module/styles/shared/theme.css', import.meta.url), 'utf8');
+  assert.match(theme, /\.bifrost-theme select:not\(\[multiple\], \[size\]:not\(\[size="1"\]\)\) \{\s*appearance: none;/);
+  assert.match(theme, /\.bifrost-theme select:not\(\[multiple\], \[size\]:not\(\[size="1"\]\)\)::picker-icon \{\s*display: none;/);
+  assert.match(theme, /:where\(\.bifrost-theme select:not\(\[multiple\], \[size\]:not\(\[size="1"\]\)\)\) \{[^}]*linear-gradient\(45deg,/s);
+  assert.match(theme, /@media \(forced-colors: active\)/);
+  assert.doesNotMatch(css, /data:image\/svg\+xml/);
+  assert.match(css, /\.slow-insert \.si-scheme,\s*\.slow-insert \.si-cr-range select \{[^}]*padding: 3px 28px 3px 8px;[^}]*background-color: var\(--bf-field\);/s);
+  assert.match(css, /\.slow-insert \.si-sort-select \{[^}]*padding: 2px 28px 2px 6px;[^}]*background-color: var\(--bf-field\);/);
+  assert.match(css, /\.slow-insert :is\(select\.si-scheme, select\.si-sort-select, \.si-cr-range select\):hover:not\(:disabled\) \{\s*border-color: var\(--bf-accent\);\s*background-color: var\(--bf-hover\);/);
 });
 
 test('preferred-member star uses a compact hit target below the source', () => {

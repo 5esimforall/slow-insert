@@ -81,8 +81,8 @@
 .slow-insert .si-scheme-row { display: flex; align-items: center; gap: 10px; margin: 0 0 8px; color: var(--bf-muted); font-size: 11px; flex: none; }
 .slow-insert .si-scheme,
 .slow-insert .si-cr-range select {
-  height: 30px; min-height: 0; padding: 3px 8px; border: 1px solid var(--bf-line); border-radius: 4px;
-  color: var(--bf-text); background: var(--bf-field); font: inherit; color-scheme: inherit;
+  height: 30px; min-height: 0; padding: 3px 28px 3px 8px; border: 1px solid var(--bf-line); border-radius: 4px;
+  color: var(--bf-text); background-color: var(--bf-field); font: inherit; color-scheme: inherit;
 }
 .slow-insert .si-scheme { flex: 1; min-width: 0; }
 .slow-insert .si-cr-range { display: flex; gap: 10px; margin-bottom: 8px; }
@@ -284,7 +284,7 @@
 /* Multi-rule editor: the numbered handle owns reordering. */
 .slow-insert .si-filter-toolbar { gap: 5px; }
 .slow-insert .si-filter-toolbar .si-filter-toggle { flex: 0 0 auto; padding: 4px 6px; white-space: nowrap; }
-.slow-insert .si-sort-select { width: 100%; min-width: 0; height: 28px; min-height: 0; margin: 0; padding: 2px 5px; border: 1px solid var(--bf-line); border-radius: 4px; background: var(--bf-field); color: var(--bf-text); font: 11px/1.4 var(--font-body, sans-serif); color-scheme: inherit; box-shadow: none; }
+.slow-insert .si-sort-select { width: 100%; min-width: 0; height: 28px; min-height: 0; margin: 0; padding: 2px 28px 2px 6px; border: 1px solid var(--bf-line); border-radius: 4px; background-color: var(--bf-field); color: var(--bf-text); font: 11px/1.4 var(--font-body, sans-serif); color-scheme: inherit; box-shadow: none; }
 .slow-insert .si-sort-button, .slow-insert .si-filter-reset { flex: none; width: auto; height: 28px; min-height: 0; margin: 0; padding: 3px 7px; border: 1px solid var(--bf-line); border-radius: 4px; background: transparent; color: var(--bf-muted); font: 11px/1.4 var(--font-body, sans-serif); box-shadow: none; cursor: pointer; }
 .slow-insert .si-sort-button:disabled { opacity: .35; cursor: default; }
 .slow-insert .si-sort-button:hover:not(:disabled) { color: var(--bf-accent); border-color: var(--bf-accent); }
@@ -364,28 +364,10 @@
 .slow-insert .si-filter-choice input { color-scheme: inherit; }
 .slow-insert .si-group-action:hover { background: var(--bf-hover); color: var(--bf-text); }
 
-/* A small inset chevron instead of the browser's edge-hugging select arrow.
-   Keep native selects: keyboard navigation and the option popup are unchanged. */
-.slow-insert select.si-scheme,
-.slow-insert select.si-sort-select,
-.slow-insert .si-cr-range select {
-  appearance: none;
-  -webkit-appearance: none;
-  padding-right: 30px;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M2 2L6 6L10 2' fill='none' stroke='%23807888' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 10px center;
-  background-size: 12px 8px;
-  cursor: pointer;
-}
-@media (forced-colors: active) {
-  .slow-insert select.si-scheme,
-  .slow-insert select.si-sort-select,
-  .slow-insert .si-cr-range select {
-    appearance: auto;
-    -webkit-appearance: auto;
-    background-image: none;
-  }
+/* The shared Bifrost theme paints the inset chevron and forced-colors fallback; keep component hover aligned. */
+.slow-insert :is(select.si-scheme, select.si-sort-select, .si-cr-range select):hover:not(:disabled) {
+  border-color: var(--bf-accent);
+  background-color: var(--bf-hover);
 }
 
 /* Configuration entry; Truesight owns the review interface. */

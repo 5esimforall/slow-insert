@@ -52,7 +52,12 @@ export async function runThemeBrowserChecks() {
           `${context}: ${window.classList[0]} pairs window background and text`);
         }
         for (const select of selects) {
-          check(getComputedStyle(select).colorScheme === theme, `${context}: select uses its window theme`);
+          const computed = getComputedStyle(select);
+          check(computed.colorScheme === theme, `${context}: select uses its window theme`);
+          const pickerHidden = computed.appearance === 'none'
+            || (computed.appearance === 'base-select' && getComputedStyle(select, '::picker-icon').display === 'none');
+          check(pickerHidden && computed.backgroundImage !== 'none' && parseFloat(computed.paddingRight) >= 28,
+            `${context}: ${select.getAttribute('aria-label')} renders the shared inset chevron`);
           check([...select.options].every(option => {
             const style = getComputedStyle(option);
             return style.color === text && style.backgroundColor === menu;
