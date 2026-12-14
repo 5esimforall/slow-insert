@@ -11,8 +11,8 @@
 - [模块源码与使用说明](/Users/arctic/Arc/5esim/projects/slow-insert/module/README.md)：可安装模块内容，包括清单、脚本、样式、本地化和分类数据。
 - [测试](/Users/arctic/Arc/5esim/projects/slow-insert/tests)：单元测试和模拟 Foundry 的浏览器页面。
 - [开发工具](/Users/arctic/Arc/5esim/projects/slow-insert/tools)：发行打包和本地分类事实提取。
-- [发行包](/Users/arctic/Arc/5esim/projects/slow-insert/dist)：保留历史 ZIP，并输出新版本发行包；生成文件不纳入 Git。
-- [测试产物](/Users/arctic/Arc/5esim/projects/slow-insert/output)：历史截图与验证记录；不纳入 Git。
+- `/Users/arctic/Arc/5esim/projects/slow-insert/dist`：保留历史 ZIP，并输出新版本发行包；生成文件不纳入 Git。
+- `/Users/arctic/Arc/5esim/projects/slow-insert/output`：历史截图与验证记录；不纳入 Git。
 - `/Users/arctic/Arc/5esim/projects/slow-insert/.playwright-cli`：历史浏览器调试记录；不纳入 Git。
 
 ## 开发命令
@@ -21,22 +21,22 @@
 
 ```sh
 cd /Users/arctic/Arc/5esim/projects/slow-insert
-npm test
-npm run check
-npm run package
+pnpm test
+pnpm run check
+pnpm run package
 ```
 
 在 Foundry 世界中使用 Slow Insert 需要启用 Quick Insert ≥ 3.7.8 和 Truesight ≥ 0.1.13（API v1）。启动时先检查 Truesight 的启用状态及其公开 API 与目录 API 的版本，再注册侧栏；首次渲染面板时才导入 Truesight 的公共入口。依赖异常时的提示与处理见[环境与安装](module/README.md#环境与安装)。
 
 开发与完整测试需要同级的 `truesight` 项目，其中 `module/` 是共享基座源码。测试加载器只映射基座公开的 `api-v1.mjs`，不会复制聚类算法。浏览器预览服务器也挂载该目录；生产代码按 Foundry 的模块目录布局导入公共入口。单独运行 `node --test tests/startup.test.mjs` 可在不挂载 Truesight 文件的情况下检查依赖提示与注册行为。
 
-`npm run package` 只打包模块源码，输出到项目内的发行目录。ZIP 顶层目录始终为 `slow-insert`，不会包含测试、工具或 Git 历史，也不会自动部署到 Foundry。
+`pnpm run package` 只打包模块源码，输出到项目内的发行目录。ZIP 顶层目录始终为 `slow-insert`，不会包含测试、工具或 Git 历史，也不会自动部署到 Foundry。
 
 浏览器预览：
 
 ```sh
 cd /Users/arctic/Arc/5esim/projects/slow-insert
-npm run preview
+pnpm run preview
 ```
 
 打开 [英文预览](http://127.0.0.1:4178/tests/fixture.html) 或 [中文预览](http://127.0.0.1:4178/tests/fixture.html?lang=cn)。夹具执行实际 `init → i18nInit → setup → ready` 入口，由生产 `registerSidebar()` 注册侧栏，再使用 `tests/sidebar-fixture.mjs` 提供最小 Foundry v13 宿主契约。宿主模拟标签切换、展开／收起、重渲染和原生弹出窗口，不直接实例化搜索面板。
@@ -96,7 +96,7 @@ node --import ./tools/register-dependencies.mjs tools/analyze-dedup-audit.mjs ou
 
 聚类算法、书目数据与名称解析源码唯一归属于同级 `truesight` 项目的 `module/`。更改公共 API 时同步更新这里的消费者及测试。审核通知 `truesightChanged` 使浏览缓存失效，来源扩展也统一注册到基座。
 
-离线来源审计需要加载公开依赖：`node --import ./tools/register-dependencies.mjs tools/audit-sources.mjs ...`，其他导入运行时来源解析的工具同理。单元测试通过 `npm test` 自动配置。
+离线来源审计需要加载公开依赖：`node --import ./tools/register-dependencies.mjs tools/audit-sources.mjs ...`，其他导入运行时来源解析的工具同理。单元测试通过 `pnpm test` 自动配置。
 
 ## 来源书目与审计重放
 

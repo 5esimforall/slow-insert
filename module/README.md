@@ -108,7 +108,7 @@ v0.0.2 的三态筛选与新复选框语义不同，升级时一次性重置旧�
 
 开发项目位于 `/Users/arctic/Arc/5esim/projects/slow-insert`，本目录 `module` 保存可安装模块内容；开发工具和测试位于项目根目录，不进入发行包。
 
-在项目根目录运行 `npm test`、`npm run check`、`npm run package`。打包会自动生成名为 `slow-insert` 的 ZIP 顶层目录，无需额外安装运行时 npm 依赖。
+在项目根目录运行 `pnpm test`、`pnpm run check`、`pnpm run package`。打包会自动生成名为 `slow-insert` 的 ZIP 顶层目录，无需额外安装运行时 npm 依赖。
 
 浏览器测试使用原生侧栏宿主夹具，运行方式与模拟边界见[项目 README 的开发命令](../README.md#开发命令)。
 
