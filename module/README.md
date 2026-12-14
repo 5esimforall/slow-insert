@@ -1,4 +1,4 @@
-# Slow Insert v0.6.25
+# Slow Insert v0.6.28
 
 基于 Quick Insert 与 Truesight 的右侧常驻速查面板。显示来源徽标，支持打开条目和原生拖放，不修改 Quick Insert 本身。
 
@@ -106,7 +106,7 @@ v0.0.2 的三态筛选与新复选框语义不同，升级时一次性重置旧�
 
 ## 开发
 
-开发项目位于 `/Users/arctic/Arc/fvtt/projects/slow-insert`，本目录 `module` 保存可安装模块内容；开发工具和测试位于项目根目录，不进入发行包。
+开发项目位于 `/Users/arctic/Arc/5esim/projects/slow-insert`，本目录 `module` 保存可安装模块内容；开发工具和测试位于项目根目录，不进入发行包。
 
 在项目根目录运行 `npm test`、`npm run check`、`npm run package`。打包会自动生成名为 `slow-insert` 的 ZIP 顶层目录，无需额外安装运行时 npm 依赖。
 

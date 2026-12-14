@@ -1,26 +1,26 @@
 # Slow Insert
 
-独立开发项目，当前模块版本 **0.6.25**。基于 Quick Insert 与 Truesight 的常驻右侧检索面板，支持来源徽标、中英文本地化和 5e 速查筛选。
+独立开发项目，当前模块版本 **0.6.28**。基于 Quick Insert 与 Truesight 的常驻右侧检索面板，支持来源徽标、中英文本地化和 5e 速查筛选。
 
-项目根目录：`/Users/arctic/Arc/fvtt/projects/slow-insert`。
+项目根目录：`/Users/arctic/Arc/5esim/projects/slow-insert`。
 
 首次打开的「全部条目」显示可访问的 Item 和 NPC Actor，包括外部来源和缺字段的条目；已有用户保留上次的方案与条件。结果区列出可逐项移除的条件；隐藏 2024 时同时报告排除条目数。名称与字段缺失如何标记，见[使用说明](module/README.md#数据映射与未知值)。
 
 ## 目录职责
 
-- [模块源码与使用说明](/Users/arctic/Arc/fvtt/projects/slow-insert/module/README.md)：可安装模块内容，包括清单、脚本、样式、本地化和分类数据。
-- [测试](/Users/arctic/Arc/fvtt/projects/slow-insert/tests)：单元测试和模拟 Foundry 的浏览器页面。
-- [开发工具](/Users/arctic/Arc/fvtt/projects/slow-insert/tools)：发行打包和本地分类事实提取。
-- [发行包](/Users/arctic/Arc/fvtt/projects/slow-insert/dist)：保留历史 ZIP，并输出新版本发行包；生成文件不纳入 Git。
-- [测试产物](/Users/arctic/Arc/fvtt/projects/slow-insert/output)：历史截图与验证记录；不纳入 Git。
-- `/Users/arctic/Arc/fvtt/projects/slow-insert/.playwright-cli`：历史浏览器调试记录；不纳入 Git。
+- [模块源码与使用说明](/Users/arctic/Arc/5esim/projects/slow-insert/module/README.md)：可安装模块内容，包括清单、脚本、样式、本地化和分类数据。
+- [测试](/Users/arctic/Arc/5esim/projects/slow-insert/tests)：单元测试和模拟 Foundry 的浏览器页面。
+- [开发工具](/Users/arctic/Arc/5esim/projects/slow-insert/tools)：发行打包和本地分类事实提取。
+- [发行包](/Users/arctic/Arc/5esim/projects/slow-insert/dist)：保留历史 ZIP，并输出新版本发行包；生成文件不纳入 Git。
+- [测试产物](/Users/arctic/Arc/5esim/projects/slow-insert/output)：历史截图与验证记录；不纳入 Git。
+- `/Users/arctic/Arc/5esim/projects/slow-insert/.playwright-cli`：历史浏览器调试记录；不纳入 Git。
 
 ## 开发命令
 
 需要 Node.js 22 或以上、npm、系统 `zip`；预览和分类提取使用 Python 3。不需要安装运行时 npm 依赖。
 
 ```sh
-cd /Users/arctic/Arc/fvtt/projects/slow-insert
+cd /Users/arctic/Arc/5esim/projects/slow-insert
 npm test
 npm run check
 npm run package
@@ -35,7 +35,7 @@ npm run package
 浏览器预览：
 
 ```sh
-cd /Users/arctic/Arc/fvtt/projects/slow-insert
+cd /Users/arctic/Arc/5esim/projects/slow-insert
 npm run preview
 ```
 
@@ -52,7 +52,7 @@ npm run preview
 审计工具只读取已启用的 Item/NPC 合集与世界顶层集合，不部署归并、不修改文档或索引设置。它先将数据库校验克隆到临时目录，仅在副本上打开 LevelDB，完成后清理副本。输出目录必须在 Foundry Data 之外。
 
 ```sh
-cd /Users/arctic/Arc/fvtt/projects/slow-insert
+cd /Users/arctic/Arc/5esim/projects/slow-insert
 node tools/audit-dedup.mjs \
   --data-root '/Users/arctic/Library/Application Support/FoundryVTT/Data' \
   --world arenae \
